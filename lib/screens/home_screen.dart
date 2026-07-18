@@ -1,0 +1,210 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../state/jarvis_controller.dart';
+import '../theme/hud_theme.dart';
+import '../widgets/approval_card.dart';
+import '../widgets/chat_bubble.dart';
+import '../widgets/hud_listening_ring.dart';
+import '../widgets/hud_status_bar.dart';
+import '../widgets/mic_button.dart';
+import '../widgets/voice_mode_view.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final _textController = TextEditingController();
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _textController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom() {
+    if (!_scrollController.hasClients) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  void _send(JarvisController controller) {
+    final text = _textController.text;
+    if (text.trim().isEmpty) return;
+    _textController.clear();
+    controller.submitMessage(text);
+    _scrollToBottom();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<JarvisController>(
+      builder: (context, controller, _) {
+        _scrollToBottom();
+
+        final micButton = MicButton(
+          listening: controller.isListening,
+          enabled: controller.voiceReady,
+          onPressStart: controller.startListening,
+          onPressEnd: controller.stopListening,
+        );
+
+        return Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: HudStatusBar(
+                    serverOnline: controller.serverOnline,
+                    activeAgents: controller.activeAgentCount,
+                    lastAction: controller.lastAction,
+                  ),
+                ),
+                IconButton(
+                  tooltip: controller.voiceOnlyMode
+                      ? 'Switch to chat mode'
+                      : 'Switch to voice mode',
+                  onPressed: controller.toggleVoiceOnlyMode,
+                  icon: Icon(
+                    controller.voiceOnlyMode
+                        ? Icons.chat_bubble_outline
+                        : Icons.graphic_eq,
+                    color: HudColors.accent,
+                  ),
+                ),
+              ],
+            ),
+            for (final req in controller.pendingApprovals)
+              ApprovalCard(
+                request: req,
+                onApprove: () => controller.approve(req),
+                onDeny: () => controller.deny(req),
+              ),
+            if (controller.voiceOnlyMode)
+              Expanded(
+                child: VoiceModeView(
+                  isListening: controller.isListening,
+                  isSpeaking: controller.isSpeaking,
+                  isSending: controller.isSending,
+                  liveTranscript: controller.liveTranscript,
+                  micButton: micButton,
+                ),
+              )
+            else ...[
+              if (controller.messages.isEmpty && !controller.isListening)
+                const Expanded(
+                  child: Center(
+                    child: HudListeningRing(active: false, size: 200),
+                  ),
+                )
+              else
+                Expanded(
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    itemCount: controller.messages.length,
+                    itemBuilder: (context, index) =>
+                        ChatBubble(message: controller.messages[index]),
+                  ),
+                ),
+              if (controller.isListening)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16, vertical: 6),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      controller.liveTranscript.isEmpty
+                          ? 'Listening...'
+                          : controller.liveTranscript,
+                      style: HudTextStyles.mono
+                          .copyWith(color: HudColors.accentBright),
+                    ),
+                  ),
+                ),
+              _InputBar(
+                controller: _textController,
+                onSend: () => _send(controller),
+                micButton: micButton,
+                sending: controller.isSending,
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _InputBar extends StatelessWidget {
+  final TextEditingController controller;
+  final VoidCallback onSend;
+  final Widget micButton;
+  final bool sending;
+
+  const _InputBar({
+    required this.controller,
+    required this.onSend,
+    required this.micButton,
+    required this.sending,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+          12, 10, 12, 10 + MediaQuery.of(context).padding.bottom),
+      decoration: const BoxDecoration(
+        color: HudColors.surface,
+        border: Border(top: BorderSide(color: HudColors.border)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          micButton,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Container(
+              decoration: hudGlowDecoration(
+                  glowRadius: 6, opacity: 0.3, borderRadius: 22),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                controller: controller,
+                style: HudTextStyles.body,
+                cursorColor: HudColors.accent,
+                decoration: const InputDecoration(
+                  border: InputBorder.none,
+                  hintText: 'Ask Jarvis...',
+                  hintStyle: TextStyle(color: HudColors.textSecondary),
+                ),
+                onSubmitted: (_) => onSend(),
+                textInputAction: TextInputAction.send,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            onPressed: sending ? null : onSend,
+            icon: Icon(
+              Icons.send_rounded,
+              color: sending ? HudColors.textSecondary : HudColors.accent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

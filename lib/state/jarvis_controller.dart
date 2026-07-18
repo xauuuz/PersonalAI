@@ -1,0 +1,314 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
+
+import '../models/agent_workflow.dart';
+import '../models/approval_request.dart';
+import '../models/chat_message.dart';
+import '../services/api_service.dart';
+import '../services/approval_service.dart';
+import '../services/music_service.dart';
+import '../services/notification_service.dart';
+import '../services/self_update_service.dart';
+import '../services/storage_service.dart';
+import '../services/voice_service.dart';
+
+class JarvisController extends ChangeNotifier {
+  final ApiService _api;
+  final StorageService _storage;
+  final VoiceService _voice;
+  final NotificationService _notifications;
+  final SelfUpdateService _selfUpdate;
+  final _uuid = const Uuid();
+
+  JarvisController({
+    ApiService? api,
+    StorageService? storage,
+    VoiceService? voice,
+    NotificationService? notifications,
+    SelfUpdateService? selfUpdate,
+  })  : _api = api ?? ApiService(),
+        _storage = storage ?? StorageService(),
+        _voice = voice ?? VoiceService(),
+        _notifications = notifications ?? NotificationService(),
+        _selfUpdate = selfUpdate ?? SelfUpdateService();
+
+  final List<ChatMessage> messages = [];
+  final List<ApprovalRequest> pendingApprovals = [];
+  List<AgentWorkflow> agents = [];
+
+  bool serverOnline = false;
+  DateTime? lastAction;
+  bool isListening = false;
+  bool isSpeaking = false;
+  bool isSending = false;
+  bool voiceReady = false;
+  bool voiceOnlyMode = false;
+  String liveTranscript = '';
+
+  List<Map<String, String>> availableVoices = [];
+  Map<String, String>? selectedVoice;
+
+  Timer? _healthTimer;
+
+  Future<void> init() async {
+    messages.addAll(await _storage.loadHistory());
+    lastAction = await _storage.getLastAction();
+
+    await _notifications.init();
+
+    _voice.onSpeechStart = () {
+      isSpeaking = true;
+      notifyListeners();
+    };
+    _voice.onSpeechComplete = () {
+      isSpeaking = false;
+      notifyListeners();
+    };
+
+    await _voice.init();
+    voiceReady = _voice.speechAvailable;
+    unawaited(_loadVoices());
+
+    await _refreshHealth();
+    _healthTimer =
+        Timer.periodic(const Duration(seconds: 15), (_) => _refreshHealth());
+
+    unawaited(refreshAgents());
+    notifyListeners();
+  }
+
+  Future<void> _loadVoices() async {
+    try {
+      final raw = await _voice.getVoices();
+      availableVoices = raw
+          .whereType<Map>()
+          .map((v) => v.map((k, val) => MapEntry(k.toString(), val.toString())))
+          .toList();
+
+      final savedName = await _storage.getSelectedVoiceName();
+      if (savedName != null) {
+        selectedVoice = availableVoices
+            .cast<Map<String, String>?>()
+            .firstWhere((v) => v?['name'] == savedName, orElse: () => null);
+      }
+      selectedVoice ??= _suggestJarvisVoice();
+      if (selectedVoice != null) {
+        await _voice.setVoice(selectedVoice!);
+      }
+    } catch (e) {
+      debugPrint('Failed to load TTS voices: $e');
+    }
+    notifyListeners();
+  }
+
+  /// Best-effort pick of an on-device voice closest to the movie JARVIS:
+  /// a British-English male voice. Falls back to any en-GB voice, then null
+  /// (system default).
+  Map<String, String>? _suggestJarvisVoice() {
+    bool isEnGb(Map<String, String> v) =>
+        (v['locale'] ?? '').toLowerCase().replaceAll('_', '-') == 'en-gb';
+
+    final male = availableVoices.where(
+      (v) => isEnGb(v) && (v['name'] ?? '').toLowerCase().contains('male'),
+    );
+    if (male.isNotEmpty) return male.first;
+
+    final anyGb = availableVoices.where(isEnGb);
+    if (anyGb.isNotEmpty) return anyGb.first;
+
+    return null;
+  }
+
+  Future<void> selectVoice(Map<String, String> voice) async {
+    selectedVoice = voice;
+    await _voice.setVoice(voice);
+    if (voice['name'] != null) {
+      await _storage.setSelectedVoiceName(voice['name']!);
+    }
+    notifyListeners();
+  }
+
+  Future<void> previewVoice() =>
+      _voice.speak('Good day. Jarvis online and at your service.');
+
+  void toggleVoiceOnlyMode() {
+    voiceOnlyMode = !voiceOnlyMode;
+    notifyListeners();
+  }
+
+  Future<void> _refreshHealth() async {
+    serverOnline = await _api.checkHealth();
+    notifyListeners();
+  }
+
+  Future<void> refreshAgents() async {
+    try {
+      agents = await _api.fetchWorkflows();
+    } catch (e) {
+      debugPrint('Failed to fetch agents: $e');
+    }
+    notifyListeners();
+  }
+
+  int get activeAgentCount => agents.where((a) => a.active).length;
+
+  /// Entry point for both text and voice input. Applies the approval gate
+  /// before anything is sent to the backend.
+  Future<void> submitMessage(String text) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+
+    // Immediate, no-Web-API music handoff: "play some jazz" opens Spotify's
+    // search right away, alongside Jarvis still getting the message in case
+    // the backend has its own music handling.
+    final playQuery = MusicService.extractPlayIntent(trimmed);
+    if (playQuery != null) {
+      unawaited(MusicService.searchAndOpen(playQuery));
+    }
+
+    if (SelfUpdateService.looksLikeUpdateRequest(trimmed)) {
+      pendingApprovals.add(ApprovalRequest(
+        id: _uuid.v4(),
+        message: trimmed,
+        reason: 'Requests a self-update — Jarvis would push a code change '
+            'to the app.',
+        kind: ApprovalKind.selfUpdate,
+        createdAt: DateTime.now(),
+      ));
+      notifyListeners();
+      return;
+    }
+
+    final reason = ApprovalService.classify(trimmed);
+    if (reason != null) {
+      pendingApprovals.add(ApprovalRequest(
+        id: _uuid.v4(),
+        message: trimmed,
+        reason: reason,
+        createdAt: DateTime.now(),
+      ));
+      notifyListeners();
+      return;
+    }
+
+    await _dispatch(trimmed);
+  }
+
+  Future<void> approve(ApprovalRequest request) async {
+    request.status = ApprovalStatus.approved;
+    pendingApprovals.removeWhere((r) => r.id == request.id);
+    notifyListeners();
+
+    if (request.kind == ApprovalKind.selfUpdate) {
+      await _dispatchSelfUpdate(request.message);
+      return;
+    }
+    await _dispatch(request.message);
+  }
+
+  Future<void> _dispatchSelfUpdate(String text) async {
+    _addMessage(text, MessageSender.user);
+    isSending = true;
+    notifyListeners();
+
+    final reply = await _selfUpdate.requestChange(text);
+    _addMessage(reply, MessageSender.jarvis);
+    unawaited(_voice.speak(reply));
+    unawaited(_notifications.notify(title: 'Jarvis', body: reply));
+
+    isSending = false;
+    lastAction = DateTime.now();
+    await _storage.setLastAction(lastAction!);
+    notifyListeners();
+  }
+
+  void deny(ApprovalRequest request) {
+    request.status = ApprovalStatus.denied;
+    pendingApprovals.removeWhere((r) => r.id == request.id);
+    notifyListeners();
+  }
+
+  Future<void> _dispatch(String text) async {
+    _addMessage(text, MessageSender.user);
+
+    isSending = true;
+    notifyListeners();
+
+    try {
+      final reply = await _api.sendCommand(text);
+      _addMessage(reply, MessageSender.jarvis);
+      unawaited(_voice.speak(reply));
+      unawaited(_notifications.notify(title: 'Jarvis', body: reply));
+    } catch (e) {
+      final err = 'Error reaching Jarvis: $e';
+      _addMessage(err, MessageSender.jarvis);
+    } finally {
+      isSending = false;
+      lastAction = DateTime.now();
+      await _storage.setLastAction(lastAction!);
+      notifyListeners();
+    }
+  }
+
+  void _addMessage(String text, MessageSender sender) {
+    messages.add(ChatMessage(
+      id: _uuid.v4(),
+      text: text,
+      sender: sender,
+      timestamp: DateTime.now(),
+    ));
+    unawaited(_storage.saveHistory(messages));
+    notifyListeners();
+  }
+
+  Future<void> clearHistory() async {
+    messages.clear();
+    await _storage.clearHistory();
+    notifyListeners();
+  }
+
+  Future<void> startListening() async {
+    if (!voiceReady) {
+      // Permission may have been denied at boot and granted later from
+      // system settings — give it one more shot instead of staying dead
+      // for the rest of the session.
+      voiceReady = await _voice.retryInit();
+      notifyListeners();
+      if (!voiceReady) return;
+    }
+
+    final granted = await _voice.ensureMicPermission();
+    if (!granted) return;
+
+    isListening = true;
+    liveTranscript = '';
+    notifyListeners();
+
+    await _voice.startListening(
+      onResult: (text, isFinal) {
+        liveTranscript = text;
+        notifyListeners();
+      },
+    );
+  }
+
+  Future<void> stopListening() async {
+    await _voice.stopListening();
+    isListening = false;
+    final text = liveTranscript;
+    liveTranscript = '';
+    notifyListeners();
+    if (text.trim().isNotEmpty) {
+      await submitMessage(text);
+    }
+  }
+
+  @override
+  void dispose() {
+    _healthTimer?.cancel();
+    _api.dispose();
+    super.dispose();
+  }
+}

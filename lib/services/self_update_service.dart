@@ -2,18 +2,19 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-/// Sends "add a feature" / "update the app" style requests to an n8n
-/// workflow that's meant to: call an LLM to draft a code change, push it
-/// to the app's GitHub repo, and let CI build + publish a new release for
-/// [UpdateService] to pick up.
+/// Sends "add a feature" / "update the app" style requests to the "Jarvis
+/// Self-Update" n8n workflow, which calls an LLM to draft a single-file
+/// code change, pushes it to a branch on the app's GitHub repo, and opens
+/// a PR for review (see README: "Self-update pipeline"). CI builds every
+/// PR; merging and tagging a release is what [UpdateService] picks up.
 ///
-/// That workflow doesn't exist yet — [webhookUrl] is intentionally blank
-/// until it's set up (see README: "Self-update pipeline"). Until then this
-/// fails safely with an explanatory message instead of erroring.
+/// The workflow exists (n8n workflow id `hcNq4YJZFF81cYR9`) but its GitHub
+/// API calls have no credential wired yet and it isn't activated — until
+/// both are done, calls here fail safely with an explanatory message
+/// instead of erroring.
 class SelfUpdateService {
-  /// Set once the n8n webhook workflow is created, e.g.
-  /// 'http://63.250.60.211:5678/webhook/jarvis-self-update'.
-  static const String webhookUrl = '';
+  static const String webhookUrl =
+      'http://63.250.60.211:5678/webhook/jarvis-self-update';
 
   static const List<String> _updateKeywords = [
     'update the app',

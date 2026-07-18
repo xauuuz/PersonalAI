@@ -10,6 +10,32 @@ understand what already exists and why, without re-reading the whole
 codebase. **Whatever adds a change to this app — human or agent — should
 add an entry here in the same pass.**
 
+## [1.2.0] - 2026-07-19
+
+### Added
+- `AGENT_LOG.md` — append-only self-update run history, read as short-term
+  memory by the n8n workflow before drafting each change, appended to
+  after every run.
+- The "Jarvis Self-Update" n8n workflow (id `hcNq4YJZFF81cYR9`): Webhook →
+  fetch `CHANGELOG.md`/`AGENT_LOG.md` from GitHub → DeepSeek drafts a
+  single-file change as strict JSON → create branch → commit the file +
+  an `AGENT_LOG.md` entry → open a PR (no auto-merge) → Telegram status
+  ping → reply to the app. GitHub API calls need a credential added
+  manually in n8n (can't be done by an agent — see README).
+- `UpdateService.listReleases()` and `VersionHistorySheet` — a rollback
+  view (hold the update icon) listing past GitHub releases with a
+  reinstall option, plus an honest note that Android blocks installing a
+  lower version number over a newer one.
+- A "DeepSeek API" n8n credential (header auth), reusing the key already
+  configured for this project.
+
+### Changed
+- `SelfUpdateService.webhookUrl` and `UpdateService.versionCheckUrl` now
+  point at the real n8n webhook and `xauuuz/PersonalAI`'s releases feed
+  instead of being blank placeholders. Both still fail safely (clear error
+  message) until the GitHub credential is wired and the workflow is
+  activated.
+
 ## [1.1.0] - 2026-07-19
 
 ### Added

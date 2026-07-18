@@ -162,42 +162,64 @@ Saying "add a feature", "update the app", etc. is detected client-side
 Approve/Deny card as money-touching commands, since it's a standing,
 higher-stakes action.
 
-**Built and in this repo:**
-- `SelfUpdateService.requestChange()` — on approval, POSTs
-  `{"request": "<what you asked for>"}` to a webhook URL and shows
-  whatever comes back as a Jarvis reply.
-- `UpdateService` — checks a GitHub Releases API URL, compares the release
-  tag against the running app's version (`package_info_plus`), and if
-  newer, downloads the `.apk` asset and opens Android's install prompt
-  (`open_filex`, with the `FileProvider`/`REQUEST_INSTALL_PACKAGES`
-  manifest config it needs already in place). Tap the update icon in the
-  app bar to check on demand.
-- `.github/workflows/build-apk.yml` — builds and `flutter analyze`s on every
-  push/PR, and on a `v*` tag push also creates a GitHub Release with the
-  APK attached (this is what `UpdateService` polls). Add the n8n key as a
-  repo secret named `N8N_API_KEY` (Settings → Secrets and variables →
-  Actions) or the built APKs won't authenticate against n8n.
+**Six pieces, mapped to what's built:**
 
-**Not built — needs setting up on your end (needs your GitHub account and
-n8n admin access, neither of which this session has):**
-1. Push this repo to GitHub (private) and add the `N8N_API_KEY` secret
-   above.
-2. An n8n workflow with a Webhook trigger that: takes the `request` text,
-   calls an LLM (DeepSeek is already on your server) with enough repo
-   context to draft a code change, pushes it to a branch and opens a PR
-   (recommend *not* auto-merging to main — the `pull_request` trigger in
-   `build-apk.yml` already builds every PR, so you can review before it
-   becomes the update everyone's phone offers to install — tag a release
-   only once you've merged), then replies with a status message. Point the
-   LLM step at `CHANGELOG.md` first — it's written for exactly this: a
-   fast way to learn what already exists without re-reading the whole
-   codebase — and have it append an entry for whatever it changes.
-3. Set `SelfUpdateService.webhookUrl` to that n8n workflow's URL and
-   `UpdateService.versionCheckUrl` to
-   `https://api.github.com/repos/xauuuz/PersonalAI/releases/latest`,
-   rebuild.
+| Piece | Status |
+|---|---|
+| Trigger mechanism | ✅ n8n Webhook node, workflow id `hcNq4YJZFF81cYR9` ("Jarvis Self-Update") |
+| Memory layer | ✅ `CHANGELOG.md` + `AGENT_LOG.md`, read as context and appended to every run |
+| Version control access | ⏳ Workflow calls GitHub's REST API; needs a credential (see below) |
+| File system read/write | ✅ Via GitHub's Contents API — no local filesystem needed, GitHub Actions does the real build |
+| External communication | ✅ n8n → DeepSeek (code-gen) → GitHub → Telegram (status ping) → reply to the app |
+| Rollback | ✅ App-side: hold the update icon for version history / reinstall a past release. See caveat below. |
 
-Until steps 2–3 exist, both services fail safely with an explanatory
+**How a request flows, end to end:**
+1. You say/type "add a feature" — `SelfUpdateService.looksLikeUpdateRequest`
+   catches it, shows the Approve/Deny card.
+2. On approve, the app POSTs `{"request": "..."}` to the n8n webhook.
+3. n8n fetches `CHANGELOG.md` and `AGENT_LOG.md` from GitHub for context,
+   asks DeepSeek to draft **one** file's full new content (a deliberate v1
+   constraint — multi-file diffs from a single LLM call are unreliable;
+   bigger asks need multiple requests), creates a branch, commits that file
+   plus an `AGENT_LOG.md` entry, opens a PR, pings your Telegram, and
+   replies to the app with the PR link.
+4. `build-apk.yml`'s `pull_request` trigger builds that PR automatically —
+   download the artifact and test it before merging.
+5. You merge the PR yourself (no auto-merge — see "Merge safety" below),
+   then push a `v*` tag when you're ready to actually ship it; that's what
+   cuts the GitHub Release `UpdateService` polls.
+
+**The one manual step — a GitHub credential in n8n** (I can't do this part
+myself; entering API tokens into anything isn't something I do, even when
+asked):
+1. GitHub → your account → Settings → Developer settings → Personal access
+   tokens → Fine-grained tokens → generate one scoped to **just this repo**
+   with **Contents: Read and write** + **Pull requests: Read and write**
+   permissions.
+2. n8n (`http://63.250.60.211:5678`) → Credentials → New → **GitHub API** →
+   paste the token, set `user` to `xauuuz`, save.
+3. Open the "Jarvis Self-Update" workflow → for each HTTP Request node
+   using GitHub (Get CHANGELOG, Get AGENT_LOG, Get Main Ref, Create Branch,
+   Get Target File SHA, Commit File, Commit AGENT_LOG, Create PR) → open it
+   → under Authentication, select the credential you just created → save.
+4. Toggle the workflow **Active**.
+
+A "DeepSeek API" header-auth credential is already created and wired into
+the workflow's DeepSeek node (reusing the key from your original setup —
+that's a server-side credential, unlike the GitHub one, which has to be
+freshly scoped to a specific repo). The Telegram status ping reuses your
+existing "Telegram account" credential too.
+
+**Rollback caveat:** Android refuses to install an APK with a lower
+version code than what's currently running, so "reinstall an older
+release" from the version-history sheet only works after uninstalling the
+app first. A real rollback means CI cutting a *new*, higher-numbered
+release containing the old code (revert the bad commit, tag again) —
+that's a workflow you'd trigger the same way (a chat request like "revert
+the last update"), not a separate mechanism.
+
+Until the credential is wired and the workflow is activated, both
+`SelfUpdateService` and `UpdateService` fail safely with an explanatory
 message instead of erroring.
 
 ## Building

@@ -21,16 +21,19 @@ class UpdateInfo {
 /// Checks for and installs newer builds of the app itself.
 ///
 /// This is the receiving end of the self-update pipeline: it does not
-/// generate code or build APKs — something else (a CI workflow triggered
-/// by [SelfUpdateService]) has to actually publish a new release first.
-/// [versionCheckUrl] is left blank until that pipeline exists; see README.
+/// generate code or build APKs — [SelfUpdateService] triggers the n8n
+/// workflow that drafts the change, and `.github/workflows/build-apk.yml`
+/// publishes a GitHub Release when a `v*` tag is pushed. This just polls
+/// that release feed. Expected response: GitHub's release JSON shape
+/// (tag_name, body, assets[].browser_download_url for the .apk asset).
 class UpdateService {
-  /// Point this at a GitHub Releases API URL once the build/release
-  /// pipeline exists, e.g.
-  /// 'https://api.github.com/repos/OWNER/REPO/releases/latest'.
-  /// Expected response: GitHub's release JSON shape (tag_name, body,
-  /// assets[].browser_download_url for the .apk asset).
-  static const String versionCheckUrl = '';
+  static const String versionCheckUrl =
+      'https://api.github.com/repos/xauuuz/PersonalAI/releases/latest';
+
+  /// The full releases list (for rollback/version history), derived from
+  /// [versionCheckUrl] by dropping its trailing `/latest`.
+  static String get _releasesListUrl =>
+      versionCheckUrl.isEmpty ? '' : versionCheckUrl.replaceFirst(RegExp(r'/latest$'), '');
 
   Future<UpdateInfo?> checkForUpdate() async {
     if (versionCheckUrl.isEmpty) return null;
@@ -46,6 +49,33 @@ class UpdateService {
     final current = await PackageInfo.fromPlatform();
     if (!_isNewer(data.version, current.version)) return null;
     return data;
+  }
+
+  /// Past releases, newest first — for a rollback/version-history view.
+  ///
+  /// Note: Android refuses to install an APK with a lower version code
+  /// than what's currently installed (`INSTALL_FAILED_VERSION_DOWNGRADE`),
+  /// so "reinstall an older build" only works after uninstalling the
+  /// current app first. A true rollback needs CI to cut a *new* release
+  /// (higher version code) containing the old code — e.g. reverting the
+  /// bad commit and tagging again — rather than resurrecting an old APK.
+  Future<List<UpdateInfo>> listReleases({int limit = 10}) async {
+    if (_releasesListUrl.isEmpty) return [];
+
+    final res = await http
+        .get(Uri.parse('$_releasesListUrl?per_page=$limit'))
+        .timeout(const Duration(seconds: 10));
+    if (res.statusCode != 200) return [];
+
+    try {
+      final list = jsonDecode(res.body) as List<dynamic>;
+      return list
+          .map((e) => _parseGithubRelease(jsonEncode(e)))
+          .whereType<UpdateInfo>()
+          .toList();
+    } catch (_) {
+      return [];
+    }
   }
 
   /// Parses a GitHub Releases API response, picking the first `.apk` asset.

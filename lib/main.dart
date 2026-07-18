@@ -6,6 +6,7 @@ import 'screens/home_screen.dart';
 import 'services/update_service.dart';
 import 'state/jarvis_controller.dart';
 import 'theme/hud_theme.dart';
+import 'widgets/version_history_sheet.dart';
 import 'widgets/voice_picker_sheet.dart';
 
 void main() {
@@ -147,19 +148,22 @@ class _JarvisRootState extends State<JarvisRoot> {
           ],
         ),
         actions: [
-          IconButton(
-            icon: _checkingUpdate
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: HudColors.accent,
-                    ),
-                  )
-                : const Icon(Icons.system_update_alt, color: HudColors.accent),
-            tooltip: 'Check for updates',
-            onPressed: _checkingUpdate ? null : _checkForUpdate,
+          GestureDetector(
+            onLongPress: () => VersionHistorySheet.show(context),
+            child: IconButton(
+              icon: _checkingUpdate
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: HudColors.accent,
+                      ),
+                    )
+                  : const Icon(Icons.system_update_alt, color: HudColors.accent),
+              tooltip: 'Check for updates (hold for version history)',
+              onPressed: _checkingUpdate ? null : _checkForUpdate,
+            ),
           ),
           IconButton(
             icon: const Icon(Icons.record_voice_over, color: HudColors.accent),

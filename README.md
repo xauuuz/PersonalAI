@@ -162,7 +162,7 @@ Saying "add a feature", "update the app", etc. is detected client-side
 Approve/Deny card as money-touching commands, since it's a standing,
 higher-stakes action.
 
-**Built (client-side, works today):**
+**Built and in this repo:**
 - `SelfUpdateService.requestChange()` — on approval, POSTs
   `{"request": "<what you asked for>"}` to a webhook URL and shows
   whatever comes back as a Jarvis reply.
@@ -172,28 +172,29 @@ higher-stakes action.
   (`open_filex`, with the `FileProvider`/`REQUEST_INSTALL_PACKAGES`
   manifest config it needs already in place). Tap the update icon in the
   app bar to check on demand.
+- `.github/workflows/build-apk.yml` — builds and `flutter analyze`s on every
+  push/PR, and on a `v*` tag push also creates a GitHub Release with the
+  APK attached (this is what `UpdateService` polls). Add the n8n key as a
+  repo secret named `N8N_API_KEY` (Settings → Secrets and variables →
+  Actions) or the built APKs won't authenticate against n8n.
 
-**Not built — needs setting up on your end, since it's server
-infrastructure this session had no access to (no SSH to the Kamatera box,
-no GitHub account connected):**
-1. A GitHub repo for this project (**must be private** — the n8n API key
-   is hardcoded in `lib/services/api_service.dart`; never push this repo
-   public as-is).
-2. A GitHub Actions workflow that builds `flutter build apk --release` and
-   publishes it as a GitHub Release on push/tag — this is what
-   `UpdateService` polls.
-3. An n8n workflow (you already have the API key for this) with a Webhook
-   trigger that: takes the `request` text, calls an LLM (DeepSeek is
-   already on your server) with enough repo context to draft a code
-   change, pushes it to a branch and opens a PR (recommend *not*
-   auto-merging to main — let CI build a pre-release APK per PR so you can
-   review before it becomes the update everyone's phone offers to
-   install), then replies with a status message.
-4. Set `SelfUpdateService.webhookUrl` to that workflow's URL and
-   `UpdateService.versionCheckUrl` to your repo's releases API
-   (`https://api.github.com/repos/OWNER/REPO/releases/latest`), rebuild.
+**Not built — needs setting up on your end (needs your GitHub account and
+n8n admin access, neither of which this session has):**
+1. Push this repo to GitHub (private) and add the `N8N_API_KEY` secret
+   above.
+2. An n8n workflow with a Webhook trigger that: takes the `request` text,
+   calls an LLM (DeepSeek is already on your server) with enough repo
+   context to draft a code change, pushes it to a branch and opens a PR
+   (recommend *not* auto-merging to main — the `pull_request` trigger in
+   `build-apk.yml` already builds every PR, so you can review before it
+   becomes the update everyone's phone offers to install — tag a release
+   only once you've merged), then replies with a status message.
+3. Set `SelfUpdateService.webhookUrl` to that n8n workflow's URL and
+   `UpdateService.versionCheckUrl` to
+   `https://api.github.com/repos/xauuuz/PersonalAI/releases/latest`,
+   rebuild.
 
-Until steps 1–4 exist, both services fail safely with an explanatory
+Until steps 2–3 exist, both services fail safely with an explanatory
 message instead of erroring.
 
 ## Building

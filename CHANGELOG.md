@@ -1,0 +1,96 @@
+# Changelog
+
+All notable changes to JARVIS are documented here, in
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
+
+This file exists as much for the self-update pipeline (see README's
+"Self-update pipeline" section) as for humans — when the n8n workflow asks
+an LLM to draft a code change, this history is the fastest way for it to
+understand what already exists and why, without re-reading the whole
+codebase. **Whatever adds a change to this app — human or agent — should
+add an entry here in the same pass.**
+
+## [1.1.0] - 2026-07-19
+
+### Added
+- Voice-only chat mode (`VoiceModeView`): fullscreen HUD ring with no text,
+  reacting to listening/speaking/thinking state. Toggled via the waveform
+  icon in the app bar.
+- TTS voice picker (`VoicePickerSheet`): lists on-device voices, lets the
+  user preview and select one, persists the choice. Auto-suggests an en-GB
+  voice by default as the closest free approximation to the movie JARVIS
+  (no bundled "Iron Man voice" exists on-device; a true match needs a
+  hosted neural TTS with voice cloning, e.g. ElevenLabs, which needs its
+  own API key and isn't wired in).
+- Spotify hand-off (`MusicService`): "play some jazz" / "put on X" opens
+  Spotify's search results via the `spotify:` URI scheme; Jarvis replies
+  containing a `spotify:` or `open.spotify.com` link get an "OPEN IN
+  SPOTIFY" chip in the chat bubble. No Spotify Web API/OAuth — this only
+  hands off to the Spotify app already installed on the phone.
+- Self-update pipeline scaffolding:
+  - `SelfUpdateService` — detects "update the app" / "add a feature"
+    style requests, gates them behind the approval card
+    (`ApprovalKind.selfUpdate`), and POSTs approved requests to an n8n
+    webhook (URL left blank until that workflow exists — see README).
+  - `UpdateService` — checks a GitHub Releases API URL, compares against
+    the running app's version, downloads and prompts install of a newer
+    APK (`open_filex`, with `FileProvider`/`REQUEST_INSTALL_PACKAGES`
+    manifest config).
+  - `.github/workflows/build-apk.yml` — CI: `flutter analyze` + build on
+    every push/PR; tags matching `v*` also cut a GitHub Release with the
+    APK attached, which `UpdateService` polls.
+- `CHANGELOG.md` (this file).
+
+### Changed
+- n8n API key moved out of source (`lib/services/api_service.dart`) into
+  a build-time `--dart-define=N8N_API_KEY=...` value, so it can't leak via
+  git history. Builds still work without it; the agent dashboard just
+  won't authenticate against n8n.
+- TTS voice picker only lists English-locale voices (`en-*`) instead of
+  every language installed on the device — the point was more English
+  accent choices, not a language switcher. Falls back to the full list if
+  the device somehow has zero English voices.
+- Mic button now registers on tap-down/tap-up instead of long-press, so
+  short taps start listening immediately instead of needing to clear the
+  platform's ~500ms long-press threshold first.
+
+### Fixed
+- **Android microphone not working.** Root cause: mic permission was
+  requested lazily on first mic-button press, but `SpeechToText.initialize()`
+  ran at app boot *before* that — on Android, calling `initialize()`
+  without permission already granted permanently marks the recognizer
+  unavailable for the rest of the app session. Fixed by requesting
+  permission before `initialize()`, plus a `retryInit()` path if the user
+  grants permission later from system settings.
+- Missing Android 11+ package-visibility `<queries>` entries for
+  `android.speech.RecognitionService` / `RECOGNIZE_SPEECH` — without
+  these, `initialize()` silently reports no recognizer available even
+  with `RECORD_AUDIO` granted.
+
+### Removed
+- Firebase Cloud Messaging (`firebase_core`/`firebase_messaging`).
+  `firebase_core` declares experimental Windows plugin support, and its
+  prebuilt Windows C++ SDK (`firebase_app.lib`) is binary-incompatible
+  with newer MSVC toolchains (missing STL vectorized-intrinsic symbols at
+  link time). Since FCM was Android-only by design anyway (no official
+  FlutterFire Windows support) and local notifications already cover
+  task-completion/approval alerts on both platforms, the dependency was
+  dropped rather than block the Windows build. See README for how to add
+  it back for an Android-only build.
+
+## [1.0.0] - 2026-07-18
+
+### Added
+- Initial release: dark HUD-style UI (deep navy background, glowing cyan
+  accents, animated circular listening ring, arc-reactor chat avatars).
+- Press-to-talk voice input (`speech_to_text`) and spoken replies
+  (`flutter_tts`), with a text field fallback.
+- Chat history persisted locally via `shared_preferences`.
+- Status bar: server health (polled every 15s), active n8n agent count,
+  last-action timestamp.
+- Client-side approval gate (`ApprovalService`) for commands that look
+  like they'd spend money, hit a paid API, or create an account.
+- Agent dashboard (swipe/tap to switch): lists n8n workflows from
+  `GET /api/v1/workflows`.
+- Local notifications (`flutter_local_notifications`) on task completion.
+- Android and Windows build targets.

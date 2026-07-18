@@ -188,7 +188,10 @@ n8n admin access, neither of which this session has):**
    (recommend *not* auto-merging to main — the `pull_request` trigger in
    `build-apk.yml` already builds every PR, so you can review before it
    becomes the update everyone's phone offers to install — tag a release
-   only once you've merged), then replies with a status message.
+   only once you've merged), then replies with a status message. Point the
+   LLM step at `CHANGELOG.md` first — it's written for exactly this: a
+   fast way to learn what already exists without re-reading the whole
+   codebase — and have it append an entry for whatever it changes.
 3. Set `SelfUpdateService.webhookUrl` to that n8n workflow's URL and
    `UpdateService.versionCheckUrl` to
    `https://api.github.com/repos/xauuuz/PersonalAI/releases/latest`,

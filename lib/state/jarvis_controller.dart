@@ -82,10 +82,16 @@ class JarvisController extends ChangeNotifier {
   Future<void> _loadVoices() async {
     try {
       final raw = await _voice.getVoices();
-      availableVoices = raw
+      final all = raw
           .whereType<Map>()
           .map((v) => v.map((k, val) => MapEntry(k.toString(), val.toString())))
           .toList();
+
+      // Only English voices — the device TTS engine's full list mixes in
+      // every other installed language, which just buries the English
+      // accent options the user actually wants to pick between.
+      final english = all.where(_isEnglish).toList();
+      availableVoices = english.isNotEmpty ? english : all;
 
       final savedName = await _storage.getSelectedVoiceName();
       if (savedName != null) {
@@ -103,12 +109,16 @@ class JarvisController extends ChangeNotifier {
     notifyListeners();
   }
 
+  String _normalizedLocale(Map<String, String> v) =>
+      (v['locale'] ?? '').toLowerCase().replaceAll('_', '-');
+
+  bool _isEnglish(Map<String, String> v) => _normalizedLocale(v).startsWith('en');
+
   /// Best-effort pick of an on-device voice closest to the movie JARVIS:
-  /// a British-English male voice. Falls back to any en-GB voice, then null
-  /// (system default).
+  /// a British-English male voice. Falls back to any en-GB voice, then any
+  /// English voice, then null (system default).
   Map<String, String>? _suggestJarvisVoice() {
-    bool isEnGb(Map<String, String> v) =>
-        (v['locale'] ?? '').toLowerCase().replaceAll('_', '-') == 'en-gb';
+    bool isEnGb(Map<String, String> v) => _normalizedLocale(v) == 'en-gb';
 
     final male = availableVoices.where(
       (v) => isEnGb(v) && (v['name'] ?? '').toLowerCase().contains('male'),
@@ -117,6 +127,9 @@ class JarvisController extends ChangeNotifier {
 
     final anyGb = availableVoices.where(isEnGb);
     if (anyGb.isNotEmpty) return anyGb.first;
+
+    final anyEnglish = availableVoices.where(_isEnglish);
+    if (anyEnglish.isNotEmpty) return anyEnglish.first;
 
     return null;
   }

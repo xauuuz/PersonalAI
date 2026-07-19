@@ -38,6 +38,15 @@ class UpdateService {
   static const String versionCheckUrl =
       'http://63.250.60.211:5678/webhook/jarvis-releases/latest';
 
+  /// Same private-repo problem applies to the .apk asset itself: its
+  /// `browser_download_url` is a plain github.com link that 404's without
+  /// an authenticated session (proven — a signed-in browser tab makes it
+  /// *look* like it works, but this app's http.get never carries auth, so
+  /// downloadAndInstall() was silently saving a 9-byte "Not Found" page
+  /// instead of the APK). Routed through the same proxy, by asset id.
+  static const String _assetDownloadBase =
+      'http://63.250.60.211:5678/webhook/jarvis-release-asset';
+
   /// The full releases list (for rollback/version history), derived from
   /// [versionCheckUrl] by dropping its trailing `/latest`.
   static String get _releasesListUrl =>
@@ -97,8 +106,9 @@ class UpdateService {
             (a) => (a['name'] ?? '').toString().endsWith('.apk'),
             orElse: () => <String, dynamic>{},
           );
-      final downloadUrl = (apkAsset['browser_download_url'] ?? '').toString();
-      if (tag.isEmpty || downloadUrl.isEmpty) return null;
+      final assetId = apkAsset['id'];
+      if (tag.isEmpty || assetId == null) return null;
+      final downloadUrl = '$_assetDownloadBase?assetId=$assetId';
       return UpdateInfo(version: tag, downloadUrl: downloadUrl, notes: notes);
     } catch (_) {
       return null;

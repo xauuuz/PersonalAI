@@ -156,6 +156,38 @@ add an entry here in the same pass.**
   doubt entries that were already genuinely connected.
 
 ### Fixed
+- **Self-update downloads were silently broken since the repo went
+  private** — `UpdateService._downloadApk` fetched the release asset's
+  `browser_download_url` directly (`github.com/.../releases/download/...`)
+  with a plain unauthenticated `http.get`. That URL 404s without a signed-
+  in session (confirmed: same request from a plain `curl` returns a
+  9-byte "Not Found" body), so every automatic update download was saving
+  that error page instead of the APK, and `OpenFilex.open()` on it failed
+  or no-opped — the update *check* worked (it already went through the
+  n8n proxy), only the actual download silently didn't, which is why it
+  looked fine right up until "install." Fixed the same way the version
+  check was: added a `GET /jarvis-release-asset?assetId=N` route to the
+  "Jarvis Releases Proxy" n8n workflow (authenticated `githubApi`
+  credential, `Accept: application/octet-stream`, binary response mode),
+  and `_parseGithubRelease` now builds the download URL from the asset's
+  numeric `id` through that proxy instead of using `browser_download_url`.
+  Verified byte-for-byte: proxied download matches the GitHub asset's
+  exact size (52,749,000 bytes) and is a valid zip/APK. **One-time cost**:
+  since this fix is itself inside the app, the release containing it still
+  has to be installed manually one last time — every release after that
+  should update in place automatically.
+- **Fixed a broken self-update PR that had already merged to `main`**
+  (`GitHubAgentService`, from PR #16): called a `ChatMessage` constructor
+  shape (`isUser`, `metadata`) and an `ApiService.post()` method that
+  don't exist — didn't compile. Fixed to use the real `ChatMessage(id,
+  text, sender, timestamp)` API and a direct `http.post` (matching how
+  every other service in this app talks to n8n) instead of a
+  never-defined generic method. Left unwired from the chat UI and the
+  `/jarvis-github` webhook it targets doesn't exist in n8n yet (confirmed
+  404) — this fix only makes it compile, not function; wiring it up is
+  separate follow-up work. Concrete example of the README's stated
+  limitation: self-update code changes need review before being trusted,
+  not blind faith that a merged PR compiles.
 - **"Can't install app" / "There's a problem with the app file."** Release
   builds were signed with the debug keystore
   (`signingConfig = signingConfigs.getByName("debug")`), and GitHub

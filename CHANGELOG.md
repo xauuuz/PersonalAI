@@ -10,6 +10,16 @@ understand what already exists and why, without re-reading the whole
 codebase. **Whatever adds a change to this app — human or agent — should
 add an entry here in the same pass.**
 
+## [1.2.1] - 2026-07-19
+
+### Fixed
+- The v1.1.0 and v1.2.0 release APKs were built with plain
+  `flutter build apk --release`, without `--dart-define=N8N_API_KEY=...`
+  — since the key moved out of hardcoded source in 1.1.0, those two builds
+  shipped with an empty key, so the agent dashboard silently couldn't
+  authenticate against n8n. This build passes the key at build time
+  correctly. No code changed, just the build command.
+
 ## [1.2.0] - 2026-07-19
 
 ### Added

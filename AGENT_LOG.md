@@ -63,3 +63,28 @@ summary, and the changelog bullet that was proposed for it.
 - File: lib/services/api_service.dart
 - Summary: No Flutter code changes needed; the fix is entirely in the n8n workflow.
 - Changelog: - **Fixed "out of tool calls" limitation in Jarvis Main Chat n8n workflow**: the workflow now loops through multiple tool_call responses from DeepSeek within a single turn, executing them sequentially and collecting all results before returning the final reply. No client-side changes required.
+
+## 2026-07-19T19:16:19.520Z
+- Request: Create a new "GitHub Agent" that gives Jarvis free, unrestricted access to the xauuuz/PersonalAI GitHub repo. This should be a new n8n workflow (id to be assigned) with a webhook endpoint at /jarvis-github that accepts natural language queries about the repo and returns answers. The workflow should:
+
+1. Have a GitHub API credential configured in n8n (the user will need to add this manually in n8n's credentials UI since it can't be done programmatically)
+2. Accept POST requests with a "query" field (e.g. "what's the latest release?", "show me the last 5 Actions runs", "is the CI passing?")
+3. Use the GitHub REST API to:
+   - List releases (/repos/xauuuz/PersonalAI/releases)
+   - Get the latest release (/repos/xauuuz/PersonalAI/releases/latest)
+   - List workflow runs (/repos/xauuuz/PersonalAI/actions/runs)
+   - Get a specific workflow run
+   - List repo files (GET /repos/xauuuz/PersonalAI/contents/)
+   - Read file contents
+4. Use DeepSeek (same credential as Jarvis Main Chat) to interpret the query, decide which GitHub API call to make, and format the response naturally
+5. Return a JSON response with "answer" (the natural language reply) and optionally "data" (raw data if useful)
+
+On the Flutter side:
+- Add a new "GitHub Agent" section to the agent dashboard or a new command intent
+- When the user says something like "check GitHub" or "what's the latest release" or "is the build passing", route it to this new webhook instead of the main chat
+- Display the response in the chat as usual
+
+The key point: this agent should be able to answer ANY question about the repo without being limited by the current tool-calling constraints.
+- File: lib/services/github_agent_service.dart
+- Summary: Add GitHubAgentService to route repo queries to /jarvis-github webhook
+- Changelog: - **GitHub Agent** — new `GitHubAgentService` that routes natural language queries about the xauuuz/PersonalAI repo to a dedicated n8n webhook (`/jarvis-github`) with unrestricted GitHub API access and DeepSeek-powered answers. Detects GitHub-related intents client-side via `looksLikeGitHubQuery()` and returns structured responses in chat.

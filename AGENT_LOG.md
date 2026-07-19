@@ -39,3 +39,9 @@ summary, and the changelog bullet that was proposed for it.
 - File: lib/services/api_service.dart
 - Summary: Add static describeSelf method to ApiService returning 'JARVIS Personal AI Butler'
 - Changelog: - Added `ApiService.describeSelf()` static method returning 'JARVIS Personal AI Butler'.
+
+## 2026-07-19T11:34:41.520Z
+- Request: Add a static method to ApiService called shortVersionLabel that returns the string "v1".
+- File: lib/services/api_service.dart
+- Summary: Add static method shortVersionLabel to ApiService returning 'v1'
+- Changelog: - Added `ApiService.shortVersionLabel()` static method returning 'v1'.

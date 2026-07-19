@@ -79,6 +79,9 @@ class ApiService {
   /// Returns a self-descriptive string identifying this service.
   static String describeSelf() => 'JARVIS Personal AI Butler';
 
+  /// Returns a short version label for display purposes.
+  static String shortVersionLabel() => 'v1';
+
   void dispose() => _client.close();
 }
 

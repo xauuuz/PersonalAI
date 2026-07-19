@@ -14,8 +14,13 @@ over the last one.
 ## Setup (one-time) — done, 2026-07-19
 
 The four secrets below are set on the repo, so CI is now signing with
-the real key. This section is kept as a reference for rotating the key
-or setting up a fresh clone.
+the real key. Two rounds of copy/paste corruption along the way
+(`KEYSTORE_BASE64` truncated from a console-wrapped copy, then
+`KEYSTORE_PASSWORD`/`KEY_PASSWORD`/`KEY_ALIAS` re-set via clipboard to
+rule out a typo) — always set secret values via `... | Set-Clipboard`
+and paste directly, never type or copy from console display output.
+This section is kept as a reference for rotating the key or setting up
+a fresh clone.
 
 A real release keystore (`jarvis-release.jks`, alias `jarvis`) already
 exists locally, gitignored. To wire it into CI, add these as GitHub repo

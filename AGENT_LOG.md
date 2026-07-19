@@ -45,3 +45,9 @@ summary, and the changelog bullet that was proposed for it.
 - File: lib/services/api_service.dart
 - Summary: Add static method shortVersionLabel to ApiService returning 'v1'
 - Changelog: - Added `ApiService.shortVersionLabel()` static method returning 'v1'.
+
+## 2026-07-19T12:00:02.047Z
+- Request: Add a loading indicator to the chat UI that shows when JARVIS is checking something (e.g. reading files, fetching URLs, calling tools). This should be a subtle HUD-style animation (like a pulsing cyan ring or dots) that appears in the chat area or app bar while a tool call is in progress, so the user knows something is happening. The loading state should be managed by JarvisController and exposed to the chat view.
+- File: lib/state/jarvis_controller.dart
+- Summary: Add isToolRunning loading indicator to JarvisController for tool call progress
+- Changelog: - Added `isToolRunning` loading indicator to `JarvisController` that is set to `true` during tool calls (e.g., reading files, fetching URLs) and exposed to the chat view for a subtle HUD-style animation.

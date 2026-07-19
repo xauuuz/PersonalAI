@@ -13,6 +13,13 @@ add an entry here in the same pass.**
 ## Unreleased
 
 ### Added
+
+- **Jarvis Coding Agent**: a standing Claude Code GitHub Action
+  (`.github/workflows/jarvis-agent.yml`) that works GitHub issues labeled
+  `jarvis-task` end-to-end — no per-step approval needed — and opens a PR
+  when done. Never merges its own PRs or pushes to `main`, matching the
+  self-update pipeline's existing rule. Scope, conventions, and setup in
+  `JARVIS_AGENT_PLAYBOOK.md`.
 - **Morning Briefing suite** — calendar, job scout upgrade, morning
   briefing agent, and social/events discovery, per the four-part spec.
   Fully wired end-to-end and live-tested against real data. Only Google

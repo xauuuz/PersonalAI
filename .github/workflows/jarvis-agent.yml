@@ -1,0 +1,38 @@
+name: Jarvis Coding Agent
+
+# Autonomous Claude Code agent for this repo. Two ways to invoke it:
+#   1. Open a GitHub issue and add the "jarvis-task" label - it picks up the
+#      issue body as its task and works it end-to-end (plan, code, test,
+#      open a PR). No @mention needed once labeled.
+#   2. Comment "@claude ..." on any issue or pull request for interactive
+#      follow-up (code review requests, "also handle X", questions).
+#
+# It does NOT push directly to main or auto-merge its own PRs - see
+# JARVIS_AGENT_PLAYBOOK.md for why. Everything else (writing the code,
+# running it, deciding the approach, opening the PR) is fully autonomous -
+# no human has to approve each step along the way.
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+jobs:
+  jarvis-agent:
+    if: >
+      (github.event_name == 'issues' && github.event.label.name == 'jarvis-task') ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}

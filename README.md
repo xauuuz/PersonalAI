@@ -319,6 +319,17 @@ flutter run -d windows
 flutter run -d <android-device-id>   # flutter devices to list
 ```
 
+## Jarvis Coding Agent (GitHub)
+
+A second, standing Claude Code instance wired into this repo via
+`.github/workflows/jarvis-agent.yml` (`anthropics/claude-code-action`).
+Open a GitHub issue and label it `jarvis-task` and it works the request
+end-to-end — plans, codes, tests, opens a PR — with no human approval
+needed mid-task. It never merges its own PRs or pushes to `main` directly
+(same rule as the self-update pipeline above, for the same reason: a
+merge to `main` ships as a trusted update to your phone). Full setup and
+scope in `JARVIS_AGENT_PLAYBOOK.md`.
+
 ## Known limitations
 
 - Voice input on Windows depends on `speech_to_text`'s beta Windows

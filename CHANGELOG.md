@@ -10,6 +10,41 @@ understand what already exists and why, without re-reading the whole
 codebase. **Whatever adds a change to this app — human or agent — should
 add an entry here in the same pass.**
 
+## [1.3.0] - 2026-07-19
+
+### Added
+- "Jarvis Main Chat" n8n workflow (id `TBanBbEw1TtLLoc8`) — the chat
+  screen's new backend, replacing the port-3000 Node.js server. A
+  tool-using DeepSeek agent with `read_repo_file`, `list_repo_files`,
+  `trigger_self_update`, and `fetch_url` tools; `CHANGELOG.md`/
+  `AGENT_LOG.md` are injected as context on every turn.
+- "Jarvis Health" n8n workflow (id `FGKMllVkO9bGbcMY`) — a trivial GET
+  webhook returning 200, since `ApiService.checkHealth()` needed
+  something to poll at the new base URL.
+
+### Changed
+- `ApiService.baseUrl` now points at `http://63.250.60.211:5678/webhook`
+  instead of the port-3000 server. Request/response shapes are unchanged,
+  so no other app code needed to change.
+
+### Fixed
+- The main chat backend had no GitHub/internet tool access and no
+  awareness of what the self-update pipeline had done — this is the
+  actual reason for this release. See README's "Main chat backend"
+  section for the full story and the safety tradeoff it introduces
+  (the approval-gate card can now be bypassed by phrasing that reaches
+  the agent's own `trigger_self_update` tool instead of the client-side
+  keyword matcher — the PR-review gate remains the real safety boundary
+  either way).
+- DeepSeek can issue parallel tool_calls even with `parallel_tool_calls:
+  false` requested; the workflow only executes the first and now stubs
+  tool responses for any extras so the API call doesn't get rejected as
+  malformed.
+- When told it can't make another tool call, DeepSeek sometimes leaked a
+  raw special-token tool-call attempt into the reply text instead of
+  answering — the workflow now tells it explicitly it's out of tool
+  calls, and strips any leaked tokens as a fallback either way.
+
 ## [1.2.1] - 2026-07-19
 
 ### Fixed

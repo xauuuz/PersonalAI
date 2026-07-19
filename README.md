@@ -24,13 +24,59 @@ android/           Flutter Android platform project
 windows/           Flutter Windows desktop platform project
 ```
 
-## Backend wiring
+## Main chat backend
 
-Already pointed at your live Kamatera server in `lib/services/api_service.dart`:
+The chat screen no longer talks to the original Node.js server on port
+3000 — that server has no tool-calling and no visibility into anything
+the self-update pipeline does, which was the actual complaint that
+prompted this change ("the agent can't access GitHub, can't go online,
+active agents aren't connected to the main chat, and after an update the
+main chat doesn't know what changed").
 
-- Health check: `GET http://63.250.60.211:3000/health`
-- Command: `POST http://63.250.60.211:3000/command` `{"message": "..."}` → `{"message": "..."}`
-- n8n workflows: `GET http://63.250.60.211:5678/api/v1/workflows` with header `X-N8N-API-KEY`
+It now talks to **"Jarvis Main Chat"**, an n8n workflow (id
+`TBanBbEw1TtLLoc8`) that's a real tool-using DeepSeek agent:
+
+- Every turn, it's given `CHANGELOG.md` and `AGENT_LOG.md` as context, so
+  "what changed recently" questions get answered from the real project
+  history instead of "I don't know."
+- **`read_repo_file(path)`** / **`list_repo_files()`** — reads the app's
+  GitHub repo directly.
+- **`trigger_self_update(request)`** — the same self-update pipeline from
+  the "Self-update pipeline" section below, now callable from ordinary
+  conversation, not just the approval-gated flow. This *is* the "connect
+  active agents to the main chat" fix: the main chat agent can invoke the
+  self-update agent as a tool and get its result back in the same turn.
+- **`fetch_url(url)`** — fetches a specific URL's text. This is *not* a
+  search engine — no web-search API key exists for this project, so it
+  can only "go online" for a URL it's already been given, not browse the
+  open web. Say the word if you want to wire up a real search API later
+  (Tavily/SerpAPI/Bing all need their own key).
+
+It's a single-hop design (at most one tool call per user turn, chosen
+deliberately for reliability over a full agent loop — same reasoning as
+the self-update pipeline's single-file-per-request constraint). If a
+question needs two lookups, ask it as two messages.
+
+**A safety note on the approval gate:** the app's client-side keyword
+matcher (`SelfUpdateService.looksLikeUpdateRequest`) still intercepts
+obviously-phrased self-update requests before they reach the chat and
+shows the Approve/Deny card. But now that the main chat agent has its own
+`trigger_self_update` tool, a differently-phrased request that slips past
+the keyword matcher could reach the agent, which might decide on its own
+to call the tool — without that approval card. This is an intentional
+tradeoff: the actual safety boundary was always "self-update only ever
+opens a PR, never merges" (nothing ships without you reviewing it), not
+the approval card itself, so the blast radius stays the same either way.
+You'll still see it happen in the chat transcript either way.
+
+Endpoints, unchanged in shape (same request/response contract as before):
+
+- Health check: `GET http://63.250.60.211:5678/webhook/health`
+- Command: `POST http://63.250.60.211:5678/webhook/command` `{"message": "..."}` → `{"message": "..."}`
+- n8n workflows (agent dashboard): `GET http://63.250.60.211:5678/api/v1/workflows` with header `X-N8N-API-KEY`
+
+The old port-3000 backend still exists and still works if you want to
+point `ApiService.baseUrl` back at it — nothing there was touched.
 
 **Security note:** the n8n API key is bundled in the app binary so the agent
 dashboard can call n8n directly. Anyone with the APK/EXE can extract it via

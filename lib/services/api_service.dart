@@ -4,7 +4,13 @@ import 'package:http/http.dart' as http;
 import '../models/agent_workflow.dart';
 
 class ApiService {
-  static const String baseUrl = 'http://63.250.60.211:3000';
+  /// The main chat backend. This is the "Jarvis Main Chat" n8n workflow
+  /// (id TBanBbEw1TtLLoc8) — a tool-using DeepSeek agent with real GitHub
+  /// repo access, a fetch_url tool, and the ability to trigger the
+  /// self-update pipeline — not the old Node.js server on port 3000, which
+  /// had no tool-calling and no visibility into what the self-update
+  /// pipeline was doing. See README's "Main chat backend" section.
+  static const String baseUrl = 'http://63.250.60.211:5678/webhook';
   static const String n8nUrl = 'http://63.250.60.211:5678';
 
   /// Supplied at build time via `--dart-define=N8N_API_KEY=...` so it never

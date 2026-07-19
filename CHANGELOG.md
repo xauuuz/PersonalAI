@@ -12,6 +12,53 @@ add an entry here in the same pass.**
 
 ## Unreleased
 
+### Added
+- **API Registry** — a "connected services" system so Jarvis knows what
+  it has access to and can guide you through adding more.
+  - Two new n8n workflows: **API Registry** (id `WAB1JZBAxbuPplj6`,
+    `GET/POST /apis`, `DELETE /apis-delete`, `GET /apis/test`,
+    `POST /apis/stage` + `GET /apis/confirm`, `POST /apis/status`) and
+    **API Registry Sync** (id `pdtdfYHFIAqezIUp`, hourly, pings any
+    configured test endpoints and Telegram-alerts on newly-offline
+    services).
+  - Real secret values are never stored in a plain file. Every credential
+    lives in n8n's own encrypted credential store (created via n8n's
+    REST API); the registry itself only ever holds non-secret metadata
+    (name, category, status, which credential ID backs it). There is
+    deliberately no unmasked "raw" endpoint — nothing sensitive is ever
+    in the registry to unmask in the first place.
+  - `GET /apis` self-reconciles against n8n's real credential list on
+    every call, so anything added directly in n8n (not just through this
+    registry) shows up automatically.
+  - In chat, Jarvis can stage a new credential you give it
+    (`stage_api_credential` tool) but never saves it directly — it
+    returns a tap-to-confirm link, the same pattern as self-update's
+    merge chip. The in-app "Add" form skips that extra step since
+    tapping Add there already is your confirmation.
+  - New Flutter screen `ApiManagerScreen` (gear icon in the app bar):
+    list with status dots, add/delete, per-service test button,
+    category grouping.
+  - **Known limitation**: n8n doesn't support selecting a stored
+    credential dynamically at runtime (only statically, at design time),
+    and its API won't return a raw credential value back out once
+    stored — so "test connection" can only check that the endpoint URL
+    is reachable, not that the stored key is actually valid against it.
+    Discovered by testing live, not assumed.
+  - **Known limitation**: in a single very long chat conversation, the
+    "what's connected" summary can occasionally include a service
+    mentioned earlier that was since deleted — a memory-blending issue
+    in the underlying model that two rounds of stronger prompting
+    reduced but didn't fully eliminate. The registry's own endpoints
+    (and the Flutter screen) are unaffected and always accurate; this
+    only affects Jarvis's own chat summaries.
+- Fixed two bugs surfaced while building the above: an internal
+  `[fact: ...]` memory annotation (meant only for Jarvis's own use) could
+  leak into a visible reply verbatim — now stripped deterministically
+  before responding, not just requested via prompt; and the anti-
+  hallucination wording for "don't claim self-update is done" was
+  over-applying to the *unrelated* API-registry list, making Jarvis
+  doubt entries that were already genuinely connected.
+
 ### Fixed
 - **"Can't install app" / "There's a problem with the app file."** Release
   builds were signed with the debug keystore

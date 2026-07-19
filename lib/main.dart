@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'screens/agent_dashboard_screen.dart';
+import 'screens/api_manager_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/update_service.dart';
 import 'state/jarvis_controller.dart';
@@ -169,6 +170,14 @@ class _JarvisRootState extends State<JarvisRoot> {
             icon: const Icon(Icons.record_voice_over, color: HudColors.accent),
             tooltip: 'Jarvis voice',
             onPressed: () => VoicePickerSheet.show(context),
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings_ethernet, color: HudColors.accent),
+            tooltip: 'API registry',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ApiManagerScreen()),
+            ),
           ),
           IconButton(
             icon: Icon(

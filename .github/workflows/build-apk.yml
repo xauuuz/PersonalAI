@@ -48,10 +48,19 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > android/app/jarvis-release.jks
+            # Strip ALL whitespace (including any invisible trailing
+            # newline a secret value might carry from however it was
+            # entered) before writing these into the .properties file - an
+            # embedded newline there splits the value onto a second line
+            # and silently truncates it, which reads to Java as a wrong
+            # password ("Given final block not properly padded").
+            SAFE_STOREPASS=$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '[:space:]')
+            SAFE_ALIAS=$(printf '%s' "$KEY_ALIAS" | tr -d '[:space:]')
+            SAFE_KEYPASS=$(printf '%s' "$KEY_PASSWORD" | tr -d '[:space:]')
             echo "storeFile=jarvis-release.jks" > android/key.properties
-            echo "storePassword=$KEYSTORE_PASSWORD" >> android/key.properties
-            echo "keyAlias=$KEY_ALIAS" >> android/key.properties
-            echo "keyPassword=$KEY_PASSWORD" >> android/key.properties
+            echo "storePassword=$SAFE_STOREPASS" >> android/key.properties
+            echo "keyAlias=$SAFE_ALIAS" >> android/key.properties
+            echo "keyPassword=$SAFE_KEYPASS" >> android/key.properties
             # TEMPORARY diagnostic - remove once signing is confirmed working.
             # Reports only the decoded keystore *file's* checksum (not the
             # password/alias in any form) to compare against the known-good
@@ -158,10 +167,19 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > android/app/jarvis-release.jks
+            # Strip ALL whitespace (including any invisible trailing
+            # newline a secret value might carry from however it was
+            # entered) before writing these into the .properties file - an
+            # embedded newline there splits the value onto a second line
+            # and silently truncates it, which reads to Java as a wrong
+            # password ("Given final block not properly padded").
+            SAFE_STOREPASS=$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '[:space:]')
+            SAFE_ALIAS=$(printf '%s' "$KEY_ALIAS" | tr -d '[:space:]')
+            SAFE_KEYPASS=$(printf '%s' "$KEY_PASSWORD" | tr -d '[:space:]')
             echo "storeFile=jarvis-release.jks" > android/key.properties
-            echo "storePassword=$KEYSTORE_PASSWORD" >> android/key.properties
-            echo "keyAlias=$KEY_ALIAS" >> android/key.properties
-            echo "keyPassword=$KEY_PASSWORD" >> android/key.properties
+            echo "storePassword=$SAFE_STOREPASS" >> android/key.properties
+            echo "keyAlias=$SAFE_ALIAS" >> android/key.properties
+            echo "keyPassword=$SAFE_KEYPASS" >> android/key.properties
             # TEMPORARY diagnostic - remove once signing is confirmed working.
             # Reports only the decoded keystore *file's* checksum (not the
             # password/alias in any form) to compare against the known-good

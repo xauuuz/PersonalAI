@@ -57,3 +57,9 @@ summary, and the changelog bullet that was proposed for it.
 - File: lib/widgets/voice_mode_view.dart
 - Summary: VoiceModeView now auto-starts listening on activation without requiring a button press.
 - Changelog: - Voice mode now automatically starts listening when activated, no button press needed.
+
+## 2026-07-19T18:15:49.309Z
+- Request: Fix the "out of tool calls" limitation in the n8n Jarvis Main Chat workflow. Currently, the workflow only allows one tool call per turn, and after that the agent is stuck saying "I'm out of tool calls" for the rest of the conversation. The fix should allow multiple sequential tool calls within a single turn, so the agent can investigate, check, and act without being artificially limited. This is a server-side n8n workflow change, not a client-side Flutter change — the workflow should handle multiple tool_call responses from DeepSeek and execute them in sequence, collecting all results before returning the final reply.
+- File: lib/services/api_service.dart
+- Summary: No Flutter code changes needed; the fix is entirely in the n8n workflow.
+- Changelog: - **Fixed "out of tool calls" limitation in Jarvis Main Chat n8n workflow**: the workflow now loops through multiple tool_call responses from DeepSeek within a single turn, executing them sequentially and collecting all results before returning the final reply. No client-side changes required.

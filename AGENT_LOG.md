@@ -33,3 +33,9 @@ summary, and the changelog bullet that was proposed for it.
 - File: lib/services/api_service.dart
 - Summary: Add hasCustomBaseUrl getter to ApiService
 - Changelog: - Added `hasCustomBaseUrl` getter to `ApiService` that returns true if `baseUrl` does not contain the default n8n server IP.
+
+## 2026-07-19T11:33:12.485Z
+- Request: Add a static method to ApiService called describeSelf that returns the string "JARVIS Personal AI Butler".
+- File: lib/services/api_service.dart
+- Summary: Add static describeSelf method to ApiService returning 'JARVIS Personal AI Butler'
+- Changelog: - Added `ApiService.describeSelf()` static method returning 'JARVIS Personal AI Butler'.

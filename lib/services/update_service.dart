@@ -27,8 +27,16 @@ class UpdateInfo {
 /// that release feed. Expected response: GitHub's release JSON shape
 /// (tag_name, body, assets[].browser_download_url for the .apk asset).
 class UpdateService {
+  /// GitHub's own Releases API needs auth for a private repo — this app
+  /// has no GitHub token embedded in it, so it goes through the "Jarvis
+  /// Releases Proxy" n8n workflow instead, which holds the real GitHub
+  /// credential server-side and mirrors the same response shapes
+  /// (`releases/latest` and `releases?per_page=N`) that this class already
+  /// expects. Hitting api.github.com directly here always 404's silently
+  /// (private repo + no auth) — that was the actual reason update checks
+  /// never found anything, independent of whether a release even existed.
   static const String versionCheckUrl =
-      'https://api.github.com/repos/xauuuz/PersonalAI/releases/latest';
+      'http://63.250.60.211:5678/webhook/jarvis-releases/latest';
 
   /// The full releases list (for rollback/version history), derived from
   /// [versionCheckUrl] by dropping its trailing `/latest`.

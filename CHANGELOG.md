@@ -10,6 +10,17 @@ understand what already exists and why, without re-reading the whole
 codebase. **Whatever adds a change to this app — human or agent — should
 add an entry here in the same pass.**
 
+## [1.4.1] - 2026-07-19
+
+### Changed
+- `ApiService.sendCommand()` now posts to `$baseUrl/jarvis-chat` instead of
+  `$baseUrl/command`. Purely a rename for a clearer, more descriptive
+  webhook path — the "Jarvis Main Chat" n8n workflow (id
+  `TBanBbEw1TtLLoc8`) and everything it does (memory, tool-calling,
+  self-update triggering) is unchanged. The old `/command` path is no
+  longer registered; only the app needed updating since nothing else
+  called it directly.
+
 ## [1.4.0] - 2026-07-19
 
 ### Added

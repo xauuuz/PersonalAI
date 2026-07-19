@@ -44,7 +44,7 @@ class ApiService {
   Future<String> sendCommand(String message) async {
     final res = await _client
         .post(
-          Uri.parse('$baseUrl/command'),
+          Uri.parse('$baseUrl/jarvis-chat'),
           headers: const {'Content-Type': 'application/json'},
           body: jsonEncode({'message': message}),
         )

@@ -19,6 +19,13 @@ if (hasReleaseKeystore) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// google-services.json isn't committed (it's per-Firebase-project config,
+// same treatment as key.properties above) - the google-services Gradle
+// plugin hard-fails the build if applied without it, so it's only applied
+// once the file actually exists. Push notifications are simply inert
+// (PushNotificationService.init() no-ops) until then.
+val hasFirebaseConfig = file("google-services.json").exists()
+
 android {
     namespace = "com.orsyn.jarvis"
     compileSdk = flutter.compileSdkVersion
@@ -79,4 +86,8 @@ dependencies {
 
 flutter {
     source = "../.."
+}
+
+if (hasFirebaseConfig) {
+    apply(plugin = "com.google.gms.google-services")
 }

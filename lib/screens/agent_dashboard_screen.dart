@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../state/jarvis_controller.dart';
 import '../theme/hud_theme.dart';
+import '../widgets/calendar_timeline_node.dart';
 
 class AgentDashboardScreen extends StatelessWidget {
   const AgentDashboardScreen({super.key});
@@ -13,6 +14,7 @@ class AgentDashboardScreen extends StatelessWidget {
       builder: (context, controller, _) {
         return Column(
           children: [
+            const CalendarTimelineNode(),
             Container(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
               decoration: const BoxDecoration(

@@ -13,6 +13,81 @@ add an entry here in the same pass.**
 ## Unreleased
 
 ### Added
+- **Morning Briefing suite** — calendar, job scout upgrade, morning
+  briefing agent, and social/events discovery, per the four-part spec.
+  Fully wired end-to-end and live-tested against real data; only Google
+  Calendar OAuth and the Firebase service account remain (both require
+  your own manual setup - see README).
+  - New models: `CalendarEvent`, `JobMatch`, `RadarEvent`, `BriefingData`/
+    `WeatherSummary`. New `BriefingService` talking to four n8n webhooks
+    (`jarvis-calendar`, `jarvis-jobs`, `jarvis-radar`,
+    `jarvis-briefing[/now]`) under the same webhook base as the rest of
+    the app.
+  - New `BriefingScreen` (Schedule/Jobs/Radar/Weather/Pending sections -
+    Pending merges the client-local approval queue in directly, since n8n
+    has no visibility into it and always reports an empty list),
+    `JobMatchesScreen` (swipe right to save, left to dismiss - decisions
+    persisted locally via `StorageService`, not synced back to n8n), and a
+    `CalendarTimelineNode` HUD widget on the agent dashboard showing
+    today's events (shows "not connected yet" until Google Calendar OAuth
+    is wired up - expected, not a bug, since that step needs your own
+    Google login).
+  - "What's my day?" / "plan my day" / "brief me" is detected client-side
+    (`BriefingIntentService`, same pattern as `MusicService`'s play-intent
+    detection) and routed straight to an on-demand briefing instead of the
+    general chat backend.
+  - Firebase Cloud Messaging (Android-only, topic-based: `jarvis-paulo`)
+    is wired in via `PushNotificationService` - inert until
+    `android/app/google-services.json` exists (`hasFirebaseConfig` guard
+    in `build.gradle.kts`, mirroring how `key.properties` gates release
+    signing). Tapping a briefing push reuses the same `requestedBriefing`
+    flow as the voice command. See README's "Notifications" section for
+    the FCM HTTP v1 / service-account requirement (the legacy server-key
+    API is deprecated) and the known Windows-build regression risk.
+  - **n8n side** (all live, active workflows on the same instance as the
+    rest of the backend):
+    - **Job Scout** (id `r8329leVQIa77DKh`, renamed from the pre-existing
+      "javisj" 3-node Remotive-only scout it replaces) - now Remotive +
+      jobup.ch (scoped via `canton=ZH`, extracting nested
+      `ItemList.itemListElement[].item` JobPosting entries from a single
+      JSON-LD block - the flat top-level-array assumption from initial
+      research was wrong) + best-effort Indeed/LinkedIn fetches, dedup'd
+      by title+company, cached in `workflowStaticData` and served via
+      `GET /webhook/jarvis-jobs`. 07:00 daily cron. Live-verified: 19 real
+      matches (8 Remotive + 11 jobup.ch) on the first production run.
+      Indeed returns 0 bytes from n8n's server network (connection
+      refused, not just this sandbox); LinkedIn returns a full page with
+      no JSON-LD (login wall) - both wired and harmless
+      (`continueOnFail`), just currently zero-yield.
+    - **Events Discovery** (id `ezhwUwqrlTNv1kF1`, new) - Meetup +
+      Eventbrite + best-effort Facebook, same JSON-LD extraction approach,
+      filtered to tech/founder/Portuguese-community/climbing keywords and
+      flagged "recommended" for founder/climbing/Portuguese matches.
+      06:30 daily cron, served via `GET /webhook/jarvis-radar`.
+      Live-verified: 6 real Zürich events from Meetup, 2 flagged
+      recommended. Eventbrite is 0 bytes from n8n's network (same
+      connection-refused pattern as Indeed); Facebook returns a page with
+      no usable structured data (expected - see the security discussion
+      that scoped this to public-page-only, no login).
+    - **Morning Briefing** (id `oBBHfQHGtuucHxMX`, new) - aggregates all
+      three sources above plus Open-Meteo weather (Dällikon coords, no
+      key needed) and calls DeepSeek (same credential as Jarvis Main
+      Chat) for the one-line dry-Jarvis greeting. 07:30 daily cron *and* a
+      `POST /webhook/jarvis-briefing/now` on-demand path (same node chain,
+      both entry points converge on "Fetch Calendar") for the "what's my
+      day" trigger. `GET /webhook/jarvis-briefing` serves the last cached
+      run. Live-tested greeting: *"07:30. Zero events, nineteen jobs, six
+      radar flags, and rain. A quiet canvas for your ambition."*
+    - **Jarvis Calendar** (id `JY2UFycGLQMXTacz`, new) - currently a stub
+      (`GET /webhook/jarvis-calendar` → `{events: [], notConfigured:
+      true}`) since Google Calendar OAuth needs your own Cloud Console
+      project and one-time browser consent. Swapping in a real Google
+      Calendar node once that's done is the only remaining piece of this
+      whole feature.
+  - A regex bug (`<script type="application/ld+json">` assumed no other
+    attributes) silently zeroed out Meetup entirely (it adds
+    `data-next-head=""`) until caught via live debug-output round-trips
+    rather than assumed working from a 200 status.
 - **API Registry** — a "connected services" system so Jarvis knows what
   it has access to and can guide you through adding more.
   - Two new n8n workflows: **API Registry** (id `WAB1JZBAxbuPplj6`,

@@ -54,3 +54,7 @@ app.*.map.json
 keystore_base64*.txt
 keystore_b64*.txt
 android/key.properties
+
+# Firebase per-project config - not committed, same treatment as
+# key.properties above (see android/app/build.gradle.kts hasFirebaseConfig)
+android/app/google-services.json

@@ -169,37 +169,38 @@ Spotify developer app and are out of scope until you want to set that up.
 - **Local notifications** (`flutter_local_notifications`, v19+) fire on
   both Android and Windows the moment a reply or approval request arrives
   while the app is running/backgrounded.
-- **Firebase Cloud Messaging (remote push)** is intentionally *not* wired
-  in right now. `firebase_core`/`firebase_messaging` declare experimental
-  Windows plugin support, and building it on this machine's toolchain
-  (Visual Studio Build Tools 2026 / MSVC 18.x) fails at link time —
-  Firebase's prebuilt Windows C++ SDK (`firebase_app.lib`) was compiled
-  against an older MSVC STL and is missing newer vectorized-intrinsic
-  symbols (`__std_find_trivial_8` and friends) the current toolchain
-  expects. Since FCM was Android-only by design anyway (no official
-  FlutterFire Windows support) and local notifications already cover the
-  "notify on task completion / approval" requirement on both platforms,
-  the dependency was dropped rather than block the Windows build on an
-  integration that needs your own Firebase project to do anything.
+- **Firebase Cloud Messaging (remote push)**, Android only, is wired in via
+  `lib/services/push_notification_service.dart` — subscribes the device to
+  the `jarvis-paulo` topic and bridges incoming messages into
+  `NotificationService.notify` (foreground) or the OS tray + tap-to-open-
+  briefing (background). It's inert everywhere until
+  `android/app/google-services.json` exists: `android/app/build.gradle.kts`
+  only applies the `com.google.gms.google-services` Gradle plugin when that
+  file is present (`hasFirebaseConfig`, same treatment as `key.properties`
+  for signing), and `PushNotificationService.init()` catches the
+  `Firebase.initializeApp()` failure and no-ops instead of crashing.
+  CI only builds the APK (see `build-apk.yml`), so this doesn't affect it
+  either way.
 
-  To add real Android push later:
-  1. `flutter pub add firebase_core firebase_messaging` (Android build is
-     unaffected by the Windows linker issue above — only `flutter build
-     windows` pulls in the native Windows SDK).
-  2. Create a Firebase project, add an Android app with package name
-     `com.orsyn.jarvis`, download `google-services.json` into `android/app/`.
-  3. In `android/settings.gradle.kts`, add
-     `id("com.google.gms.google-services") version "4.4.2" apply false`
-     to the `plugins` block.
-  4. In `android/app/build.gradle.kts`, add
-     `id("com.google.gms.google-services")` to the top `plugins { }` block.
-  5. Re-create `lib/services/push_notification_service.dart` (guard
-     `Firebase.initializeApp()` in a try/catch, Android-only via
-     `Platform.isAndroid`, bridge `FirebaseMessaging.onMessage` into
-     `NotificationService.notify`) and call it from `main.dart`.
-  6. From then on, build Android and Windows separately, or wait for
-     Firebase to ship Windows binaries built against a matching MSVC
-     toolset before mixing both targets in one dependency tree again.
+  **Sending a push**: the legacy FCM server-key API is deprecated — you
+  need the HTTP v1 API instead, authenticated with a Firebase **service
+  account JSON** (Project Settings → Service Accounts → Generate new
+  private key), not a server key. POST to
+  `https://fcm.googleapis.com/v1/projects/{project-id}/messages:send` with
+  `{"message": {"topic": "jarvis-paulo", "notification": {...}, "data":
+  {"type": "briefing"}}}`. n8n needs that service account JSON (as a Google
+  credential, or minted into a short-lived OAuth token via a Code node) to
+  call it — this is what the Morning Briefing and Job Scout workflows use.
+
+  **Known regression risk**: `firebase_core`/`firebase_messaging` declare
+  experimental Windows plugin support that fails to link on this machine's
+  toolchain (Visual Studio Build Tools 2026 / MSVC 18.x — Firebase's
+  prebuilt Windows C++ SDK was compiled against an older MSVC STL). Adding
+  them back to `pubspec.yaml` for Android push may break a local `flutter
+  build windows` run. If that happens, comment out the two Firebase lines
+  in `pubspec.yaml`, run `flutter pub get`, build Windows, then revert —
+  Android and Windows aren't safe to build from the same `pub get` state
+  until Firebase ships Windows binaries matching this MSVC toolset.
 
 ## Self-update pipeline
 

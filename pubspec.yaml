@@ -56,6 +56,12 @@ dependencies:
   flutter_local_notifications: ^19.0.0
   timezone: ^0.10.1
 
+  # Remote push (Android only - see README's "Notifications" section for
+  # why Windows is excluded: Firebase's prebuilt Windows C++ SDK doesn't
+  # link against this toolchain's MSVC STL)
+  firebase_core: ^3.8.0
+  firebase_messaging: ^15.1.6
+
   # State management / utils
   provider: ^6.1.2
   intl: ^0.19.0

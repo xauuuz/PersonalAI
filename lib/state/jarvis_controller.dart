@@ -5,11 +5,15 @@ import 'package:uuid/uuid.dart';
 
 import '../models/agent_workflow.dart';
 import '../models/approval_request.dart';
+import '../models/briefing.dart';
 import '../models/chat_message.dart';
 import '../services/api_service.dart';
 import '../services/approval_service.dart';
+import '../services/briefing_intent_service.dart';
+import '../services/briefing_service.dart';
 import '../services/music_service.dart';
 import '../services/notification_service.dart';
+import '../services/push_notification_service.dart';
 import '../services/self_update_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
@@ -20,6 +24,8 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   final VoiceService _voice;
   final NotificationService _notifications;
   final SelfUpdateService _selfUpdate;
+  final BriefingService _briefing;
+  late final PushNotificationService _push;
   final _uuid = const Uuid();
 
   // Local notifications are for alerting you to a reply while you're away
@@ -34,11 +40,16 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     VoiceService? voice,
     NotificationService? notifications,
     SelfUpdateService? selfUpdate,
+    BriefingService? briefing,
   })  : _api = api ?? ApiService(),
         _storage = storage ?? StorageService(),
         _voice = voice ?? VoiceService(),
         _notifications = notifications ?? NotificationService(),
-        _selfUpdate = selfUpdate ?? SelfUpdateService();
+        _selfUpdate = selfUpdate ?? SelfUpdateService(),
+        _briefing = briefing ?? BriefingService() {
+    _push = PushNotificationService(_notifications)
+      ..onNotificationTapped = _handlePushTap;
+  }
 
   final List<ChatMessage> messages = [];
   final List<ApprovalRequest> pendingApprovals = [];
@@ -57,6 +68,27 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   bool _isToolRunning = false;
   bool get isToolRunning => _isToolRunning;
 
+  // "What's my day?" briefing requests. requestedBriefing is transient -
+  // whoever consumes it (HomeScreen, to push BriefingScreen) must call
+  // clearRequestedBriefing() so it doesn't re-trigger on the next rebuild.
+  bool briefingLoading = false;
+  BriefingData? requestedBriefing;
+
+  void clearRequestedBriefing() => requestedBriefing = null;
+
+  /// Tapping the 07:30 briefing push (or a job-match push) opens the
+  /// briefing screen the same way "what's my day" does - reuses
+  /// requestedBriefing so HomeScreen's listener handles both identically.
+  Future<void> _handlePushTap(Map<String, dynamic> data) async {
+    if (data['type'] != 'briefing') return;
+    try {
+      requestedBriefing = await _briefing.getLatestBriefing();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Could not load briefing from push tap: $e');
+    }
+  }
+
   List<Map<String, String>> availableVoices = [];
   Map<String, String>? selectedVoice;
 
@@ -69,6 +101,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     lastAction = await _storage.getLastAction();
 
     await _notifications.init();
+    await _push.init();
 
     _voice.onSpeechStart = () {
       isSpeaking = true;
@@ -189,6 +222,23 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> submitMessage(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
+
+    // "What's my day?" bypasses the general chat backend entirely - it goes
+    // straight to the dedicated Briefing flow so the answer is the actual
+    // structured briefing, not the chat agent's best guess at one.
+    if (BriefingIntentService.looksLikeBriefingRequest(trimmed)) {
+      briefingLoading = true;
+      notifyListeners();
+      try {
+        requestedBriefing = await _briefing.requestBriefingNow();
+      } catch (e) {
+        _addMessage('Could not put your briefing together: $e', MessageSender.jarvis);
+      } finally {
+        briefingLoading = false;
+        notifyListeners();
+      }
+      return;
+    }
 
     // Immediate, no-Web-API music handoff: "play some jazz" opens Spotify's
     // search right away, alongside Jarvis still getting the message in case
@@ -346,6 +396,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _healthTimer?.cancel();
     _api.dispose();
+    _briefing.dispose();
     super.dispose();
   }
 }

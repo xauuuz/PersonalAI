@@ -9,6 +9,7 @@ import '../widgets/hud_listening_ring.dart';
 import '../widgets/hud_status_bar.dart';
 import '../widgets/mic_button.dart';
 import '../widgets/voice_mode_view.dart';
+import 'briefing_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -48,11 +49,25 @@ class _HomeScreenState extends State<HomeScreen> {
     _scrollToBottom();
   }
 
+  void _openBriefingIfRequested(JarvisController controller) {
+    final briefing = controller.requestedBriefing;
+    if (briefing == null) return;
+    controller.clearRequestedBriefing();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => BriefingScreen(initial: briefing)),
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<JarvisController>(
       builder: (context, controller, _) {
         _scrollToBottom();
+        _openBriefingIfRequested(controller);
 
         final micButton = MicButton(
           listening: controller.isListening,
@@ -91,6 +106,25 @@ class _HomeScreenState extends State<HomeScreen> {
                 request: req,
                 onApprove: () => controller.approve(req),
                 onDeny: () => controller.deny(req),
+              ),
+            if (controller.briefingLoading)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(
+                  children: [
+                    const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: HudColors.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text('Putting your briefing together...',
+                        style: HudTextStyles.mono),
+                  ],
+                ),
               ),
             if (controller.voiceOnlyMode)
               Expanded(

@@ -51,5 +51,6 @@ app.*.map.json
 # secrets instead (see RELEASE_SIGNING.md)
 *.jks
 *.keystore
-keystore_base64.txt
+keystore_base64*.txt
+keystore_b64*.txt
 android/key.properties

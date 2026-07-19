@@ -12,6 +12,25 @@ add an entry here in the same pass.**
 
 ## Unreleased
 
+### Fixed
+- **"Can't install app" / "There's a problem with the app file."** Release
+  builds were signed with the debug keystore
+  (`signingConfig = signingConfigs.getByName("debug")`), and GitHub
+  Actions runners generate a fresh, random debug keystore on every single
+  job — so every CI-built APK so far had a different signing key. Android
+  refuses to install an "update" whose signature doesn't match the
+  currently-installed app, which is exactly what this error means. Added
+  a real, stable release keystore wired in via GitHub Actions secrets
+  (`KEYSTORE_BASE64`/`KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD`,
+  decoded to `android/key.properties` + the `.jks` file before each
+  build — see `RELEASE_SIGNING.md`); falls back to debug signing when
+  those secrets aren't set, so a fresh clone still builds. **One-time
+  cost**: since this key differs from every previous build's random
+  debug key, the very first release built with it still can't install
+  as an update — the currently-installed app needs one manual
+  uninstall. Every release after that shares this same key and updates
+  install cleanly.
+
 ### Added
 - `auto-release` CI job (`.github/workflows/build-apk.yml`): every push to
   `main` now auto-bumps the patch+build version in `pubspec.yaml` and

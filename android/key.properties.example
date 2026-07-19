@@ -1,0 +1,4 @@
+storeFile=../../jarvis-release.jks
+storePassword=REPLACE_ME
+keyAlias=jarvis
+keyPassword=REPLACE_ME

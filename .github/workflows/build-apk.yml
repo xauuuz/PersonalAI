@@ -34,6 +34,24 @@ jobs:
 
       - run: flutter analyze
 
+      # Real, stable signing key (see RELEASE_SIGNING.md) so a release
+      # here can install as an *update* over the last one instead of
+      # falling back to a fresh random debug key every run, which Android
+      # refuses to install over a differently-signed existing install.
+      # Skips gracefully (debug-signed fallback) if the secret isn't set.
+      - name: Set up release signing
+        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/jarvis-release.jks
+          cat > android/key.properties <<PROPS
+          storeFile=jarvis-release.jks
+          storePassword=${{ secrets.KEYSTORE_PASSWORD }}
+          keyAlias=${{ secrets.KEY_ALIAS }}
+          keyPassword=${{ secrets.KEY_PASSWORD }}
+          PROPS
+
       # N8N_API_KEY is a repo secret (Settings -> Secrets and variables ->
       # Actions). Without it set, the build still succeeds — the agent
       # dashboard just won't authenticate against n8n.
@@ -117,6 +135,19 @@ jobs:
           channel: stable
 
       - run: flutter pub get
+
+      - name: Set up release signing
+        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/jarvis-release.jks
+          cat > android/key.properties <<PROPS
+          storeFile=jarvis-release.jks
+          storePassword=${{ secrets.KEYSTORE_PASSWORD }}
+          keyAlias=${{ secrets.KEY_ALIAS }}
+          keyPassword=${{ secrets.KEY_PASSWORD }}
+          PROPS
 
       - name: Build release APK
         run: |

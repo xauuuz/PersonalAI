@@ -15,3 +15,9 @@ summary, and the changelog bullet that was proposed for it.
 - File: lib/services/greeting_service.dart
 - Summary: Add GreetingService with random JARVIS-style greeting strings.
 - Changelog: - Added `GreetingService` with a static `randomGreeting()` method returning a random JARVIS-style greeting.
+
+## 2026-07-19T02:03:05.871Z
+- Request: Add a new file lib/utils/uptime_formatter.dart with a function formatUptime(Duration d) that returns a human readable string like "2h 15m". It should format the duration to show hours and minutes (e.g. "2h 15m"), omitting hours if zero (e.g. "45m"), and omitting minutes if zero (e.g. "3h"). If the duration is zero, return "0m".
+- File: lib/utils/uptime_formatter.dart
+- Summary: Add formatUptime utility function for human-readable duration strings.
+- Changelog: - Added `formatUptime(Duration)` in `lib/utils/uptime_formatter.dart` for human-readable uptime strings (e.g. "2h 15m").

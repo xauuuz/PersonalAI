@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/agent_workflow.dart';
@@ -14,13 +14,19 @@ import '../services/self_update_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
 
-class JarvisController extends ChangeNotifier {
+class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   final ApiService _api;
   final StorageService _storage;
   final VoiceService _voice;
   final NotificationService _notifications;
   final SelfUpdateService _selfUpdate;
   final _uuid = const Uuid();
+
+  // Local notifications are for alerting you to a reply while you're away
+  // from the app — pointless (and just noisy) while you're already looking
+  // at the chat screen, so they're suppressed whenever the app is
+  // foregrounded.
+  bool _isForeground = true;
 
   JarvisController({
     ApiService? api,
@@ -53,6 +59,8 @@ class JarvisController extends ChangeNotifier {
   Timer? _healthTimer;
 
   Future<void> init() async {
+    WidgetsBinding.instance.addObserver(this);
+
     messages.addAll(await _storage.loadHistory());
     lastAction = await _storage.getLastAction();
 
@@ -167,6 +175,11 @@ class JarvisController extends ChangeNotifier {
 
   int get activeAgentCount => agents.where((a) => a.active).length;
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isForeground = state == AppLifecycleState.resumed;
+  }
+
   /// Entry point for both text and voice input. Applies the approval gate
   /// before anything is sent to the backend.
   Future<void> submitMessage(String text) async {
@@ -229,7 +242,9 @@ class JarvisController extends ChangeNotifier {
     final reply = await _selfUpdate.requestChange(text);
     _addMessage(reply, MessageSender.jarvis);
     unawaited(_voice.speak(reply));
-    unawaited(_notifications.notify(title: 'Jarvis', body: reply));
+    if (!_isForeground) {
+      unawaited(_notifications.notify(title: 'Jarvis', body: reply));
+    }
 
     isSending = false;
     lastAction = DateTime.now();
@@ -253,7 +268,9 @@ class JarvisController extends ChangeNotifier {
       final reply = await _api.sendCommand(text);
       _addMessage(reply, MessageSender.jarvis);
       unawaited(_voice.speak(reply));
-      unawaited(_notifications.notify(title: 'Jarvis', body: reply));
+      if (!_isForeground) {
+        unawaited(_notifications.notify(title: 'Jarvis', body: reply));
+      }
     } catch (e) {
       final err = 'Error reaching Jarvis: $e';
       _addMessage(err, MessageSender.jarvis);
@@ -320,6 +337,7 @@ class JarvisController extends ChangeNotifier {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _healthTimer?.cancel();
     _api.dispose();
     super.dispose();

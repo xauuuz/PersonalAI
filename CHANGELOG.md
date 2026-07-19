@@ -10,6 +10,53 @@ understand what already exists and why, without re-reading the whole
 codebase. **Whatever adds a change to this app — human or agent — should
 add an entry here in the same pass.**
 
+## [1.3.1] - 2026-07-19
+
+### Fixed
+- **The build had been silently broken since PR #2.** Three self-update
+  PRs (#2 "Add MusicService...", #5 "Add always-listening voice mode...",
+  #6 "Add auto-merge mode...") got merged without anyone running
+  `flutter analyze` on the result — this is the actual root cause behind
+  "the agent can't do nothing" and "can't pull updates": every CI build
+  since has been failing at the `flutter analyze` step, before it ever
+  reaches `flutter build apk`, so no release has been cuttable at all.
+  Specifically:
+  - `MusicService` (PR #2) was rewritten from scratch with a different,
+    incompatible API (`playSearch`/`openUri`), losing the
+    `extractPlayIntent`/`searchAndOpen`/`findSpotifyLink`/`openLink`
+    methods that `JarvisController` and `ChatBubble` actually call.
+    Restored the original API, keeping the newer version's
+    installed-app-not-found fallback to a web search as an enhancement.
+  - `SelfUpdateService` (PR #6) was rewritten to a static-only class
+    referencing a `../models/approval_kind.dart` file and an
+    `ApiService.apiKey` getter that don't exist, and dropped the
+    `looksLikeUpdateRequest`/`requestChange` methods `JarvisController`
+    calls. Restored the original API; kept the new auto-merge *toggle*
+    (`SelfUpdateService.autoMode`/`setAutoMode`, persisted, default
+    **off**) as a real but currently inert flag — the n8n workflow
+    doesn't act on it yet, so turning it on today does nothing except
+    flag the request. Deliberately not wiring an actual auto-merge path
+    without your sign-off, since that removes the PR-review safety gate
+    you originally asked for.
+  - `lib/views/voice_mode_view.dart` (PR #5) created a second,
+    parallel `VoiceModeView` in the wrong directory, importing
+    `chat_service.dart` / `tts_service.dart` / `listening_ring.dart` —
+    none of which exist under those names. It was never wired into the
+    app (the real one, `lib/widgets/voice_mode_view.dart`, was
+    untouched); deleted the orphaned duplicate.
+
+  Root cause of the pattern: the self-update workflow drafts each file
+  from `CHANGELOG.md`/`AGENT_LOG.md` context alone, never reading the
+  actual current content of the file it's about to overwrite or the
+  files that call into it — so a plausible-looking full-file rewrite can
+  silently break every caller. Worth hardening before relying on
+  self-update again (see AGENT_LOG.md / a future changelog entry for
+  that fix).
+- **Notifications no longer fire while the app is open.** `JarvisController`
+  now tracks foreground/background via `WidgetsBindingObserver`, and every
+  local notification is skipped whenever the app is in the foreground —
+  they're only useful for alerting you to a reply while you're away.
+
 ## [1.3.0] - 2026-07-19
 
 ### Added

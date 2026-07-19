@@ -76,6 +76,9 @@ class ApiService {
         .toList();
   }
 
+  /// Returns a self-descriptive string identifying this service.
+  static String describeSelf() => 'JARVIS Personal AI Butler';
+
   void dispose() => _client.close();
 }
 

@@ -10,6 +10,27 @@ understand what already exists and why, without re-reading the whole
 codebase. **Whatever adds a change to this app — human or agent — should
 add an entry here in the same pass.**
 
+## [1.3.2] - 2026-07-19
+
+### Fixed
+- **v1.3.1's tag build failed at the last step.** `flutter analyze` and
+  `flutter build apk` both succeeded (proof the 1.3.1 fixes were correct),
+  but `softprops/action-gh-release` failed with 403 "Resource not
+  accessible by integration" — this repo's default `GITHUB_TOKEN` grants
+  read-only permissions, and creating a release needs write access.
+  `build-apk.yml` now declares `permissions: contents: write` explicitly.
+  Confirmed via the actual Actions log, not guessed.
+
+### Added
+- Main chat agent gained three real tools, tested live against the
+  running n8n instance: `get_weather` (wttr.in, no key needed),
+  `convert_currency` (frankfurter.app, no key needed), and
+  `send_telegram_message` (uses the existing Telegram credential —
+  verified by reading the raw Telegram API response, not just trusting
+  the model's own claim of success). System prompt also no longer implies
+  the agent is limited to a fixed tool list; it leads with "capable
+  general-purpose assistant first, tools are for real-world actions."
+
 ## [1.3.1] - 2026-07-19
 
 ### Fixed

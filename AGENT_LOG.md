@@ -15,3 +15,9 @@ summary, and the changelog bullet that was proposed for it.
 - File: lib/services/greeting_service.dart
 - Summary: Add GreetingService with random JARVIS-style greeting strings.
 - Changelog: - Added `GreetingService` with a static `randomGreeting()` method returning a random JARVIS-style greeting.
+
+## 2026-07-19T02:01:54.889Z
+- Request: Add a music playback feature that can play specific songs via Spotify hand-off. When the user says "play [song name]", JARVIS should open Spotify search results for that song using the spotify:search URI scheme, similar to how the existing MusicService handles "play some jazz" or "put on X". The song name should be extracted from the user's message and passed to Spotify's search.
+- File: lib/services/music_service.dart
+- Summary: Add MusicService with playSearch method for Spotify search via spotify: URI scheme.
+- Changelog: - Added `MusicService.playSearch()` to open Spotify search results for a given song name, using the `spotify:search:` URI scheme.

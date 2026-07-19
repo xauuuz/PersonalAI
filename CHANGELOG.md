@@ -10,6 +10,39 @@ understand what already exists and why, without re-reading the whole
 codebase. **Whatever adds a change to this app — human or agent — should
 add an entry here in the same pass.**
 
+## [1.4.0] - 2026-07-19
+
+### Added
+- **One-tap merge, right in the chat.** Self-update replies now carry a
+  "TAP TO MERGE UPDATE" chip (same pattern as the Spotify chip) whenever
+  the reply contains a merge link. Tapping it opens the new
+  `jarvis-merge-pr` n8n webhook, which calls GitHub's merge API for that
+  specific PR and shows a plain confirmation page — no more leaving the
+  app to find the PR on GitHub. The same link is also sent via Telegram
+  as a fallback.
+- This is deliberately still human-triggered, not automatic: a real tap
+  is required, every time. Full autonomous auto-merge (self-update
+  waiting for CI, then merging with no human interaction at all) was
+  attempted and abandoned — see README/CHANGELOG discussion; genuinely
+  autonomous merging turned out to be a boundary worth keeping.
+
+### Fixed
+- The self-update webhook's response only carried the plain PR review
+  URL; the merge link only reached Telegram. Now both channels get it.
+- When self-update runs through the main chat's tool-calling path (not
+  the direct webhook), DeepSeek's round-2 summary was paraphrasing the
+  tool result and sometimes dropping the merge URL entirely — or worse,
+  repeating a stale infrastructure-status claim from earlier in the
+  conversation (a "workflows are inactive" report that was already
+  resolved) as if it were still true. Fixed with an explicit instruction
+  to copy URLs verbatim and not restate old status claims as current
+  fact, plus a conversation-memory reset to clear what was already
+  poisoned.
+- **Removed dead client-side `autoMode`/`autoMerge` toggle** from
+  `SelfUpdateService` — it never had a server-side effect once the
+  design moved to tap-to-merge instead of automatic merging, and kept
+  around it would only have implied a capability that doesn't exist.
+
 ## [1.3.3] - 2026-07-19
 
 ### Fixed

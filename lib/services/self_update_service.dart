@@ -1,19 +1,38 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Sends "add a feature" / "update the app" style requests to the "Jarvis
 /// Self-Update" n8n workflow, which calls an LLM to draft a single-file
 /// code change, pushes it to a branch on the app's GitHub repo, and opens
 /// a PR for review (see README: "Self-update pipeline"). CI builds every
-/// PR; merging and tagging a release is what [UpdateService] picks up.
+/// PR; the reply includes a one-tap merge link (also sent via Telegram) —
+/// tapping it is the actual approval step, kept human-triggered on
+/// purpose rather than auto-merging.
 class SelfUpdateService {
   static const String webhookUrl =
       'http://63.250.60.211:5678/webhook/jarvis-self-update';
 
-  static const String _autoModeKey = 'self_update_auto_mode';
-  static bool _autoMode = false;
+  static final RegExp _mergeLinkPattern = RegExp(
+    r'https?://[^\s]+jarvis-merge-pr\?pr=\d+',
+    caseSensitive: false,
+  );
+
+  /// Returns the tap-to-merge link in [text] if present, or null.
+  static String? findMergeLink(String text) {
+    return _mergeLinkPattern.firstMatch(text)?.group(0);
+  }
+
+  /// Opens the merge link, which hits the n8n webhook that actually merges
+  /// the PR and shows a plain confirmation page.
+  static Future<bool> openMergeLink(String link) async {
+    try {
+      return await launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  }
 
   static const List<String> _updateKeywords = [
     'update the app',
@@ -38,36 +57,13 @@ class SelfUpdateService {
     return _updateKeywords.any(lower.contains);
   }
 
-  /// Loads the persisted auto-merge preference. Call once at startup.
-  static Future<void> init() async {
-    final prefs = await SharedPreferences.getInstance();
-    _autoMode = prefs.getBool(_autoModeKey) ?? false;
-  }
-
-  /// When true, approved self-update requests are flagged `autoMerge: true`
-  /// in the webhook payload. Off by default: the n8n workflow still only
-  /// opens a PR either way (it has no merge step wired in yet) — this flag
-  /// exists so that capability can be added server-side without another
-  /// client release. Turning this on is a deliberate safety-gate decision,
-  /// not something to flip silently.
-  static bool get autoMode => _autoMode;
-
-  static Future<void> setAutoMode(bool value) async {
-    _autoMode = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_autoModeKey, value);
-  }
-
   Future<String> requestChange(String description) async {
     try {
       final res = await http
           .post(
             Uri.parse(webhookUrl),
             headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'request': description,
-              'autoMerge': _autoMode,
-            }),
+            body: jsonEncode({'request': description}),
           )
           .timeout(const Duration(seconds: 30));
 

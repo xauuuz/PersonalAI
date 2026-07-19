@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../models/chat_message.dart';
 import '../services/music_service.dart';
+import '../services/self_update_service.dart';
 import '../theme/hud_theme.dart';
 
 class ChatBubble extends StatelessWidget {
@@ -15,6 +16,8 @@ class ChatBubble extends StatelessWidget {
     final isUser = message.sender == MessageSender.user;
     final spotifyLink =
         isUser ? null : MusicService.findSpotifyLink(message.text);
+    final mergeLink =
+        isUser ? null : SelfUpdateService.findMergeLink(message.text);
 
     final bubble = Container(
       constraints: const BoxConstraints(maxWidth: 320),
@@ -33,6 +36,10 @@ class ChatBubble extends StatelessWidget {
           if (spotifyLink != null) ...[
             const SizedBox(height: 8),
             _SpotifyChip(link: spotifyLink),
+          ],
+          if (mergeLink != null) ...[
+            const SizedBox(height: 8),
+            _MergeChip(link: mergeLink),
           ],
           const SizedBox(height: 4),
           Text(
@@ -84,6 +91,39 @@ class _SpotifyChip extends StatelessWidget {
               'OPEN IN SPOTIFY',
               style: HudTextStyles.label
                   .copyWith(color: HudColors.success, fontSize: 10),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MergeChip extends StatelessWidget {
+  final String link;
+  const _MergeChip({required this.link});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => SelfUpdateService.openMergeLink(link),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: HudColors.accentBright.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: HudColors.accentBright.withValues(alpha: 0.6)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.merge_type, size: 16, color: HudColors.accentBright),
+            const SizedBox(width: 6),
+            Text(
+              'TAP TO MERGE UPDATE',
+              style: HudTextStyles.label
+                  .copyWith(color: HudColors.accentBright, fontSize: 10),
             ),
           ],
         ),

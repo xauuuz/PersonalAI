@@ -10,6 +10,19 @@ understand what already exists and why, without re-reading the whole
 codebase. **Whatever adds a change to this app — human or agent — should
 add an entry here in the same pass.**
 
+## Unreleased
+
+### Added
+- `auto-release` CI job (`.github/workflows/build-apk.yml`): every push to
+  `main` now auto-bumps the patch+build version in `pubspec.yaml` and
+  pushes a matching tag, which triggers a real release build+publish.
+  Previously only a manual `git tag` push cut a release, so self-update
+  PRs merged via the in-app tap-to-merge chip landed silently — the code
+  shipped to the repo, but `UpdateService` had nothing new to detect,
+  which is what made "You're up to date" look wrong even right after a
+  merge. Guards against looping on its own bump commit via a
+  `[skip release]` marker in the commit message.
+
 ## [1.4.1] - 2026-07-19
 
 ### Changed

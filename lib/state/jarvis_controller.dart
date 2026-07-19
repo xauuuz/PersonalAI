@@ -53,6 +53,10 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   bool voiceOnlyMode = false;
   String liveTranscript = '';
 
+  // Loading indicator for tool calls (e.g., reading files, fetching URLs, calling tools)
+  bool _isToolRunning = false;
+  bool get isToolRunning => _isToolRunning;
+
   List<Map<String, String>> availableVoices = [];
   Map<String, String>? selectedVoice;
 
@@ -262,6 +266,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     _addMessage(text, MessageSender.user);
 
     isSending = true;
+    _isToolRunning = true;
     notifyListeners();
 
     try {
@@ -276,6 +281,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
       _addMessage(err, MessageSender.jarvis);
     } finally {
       isSending = false;
+      _isToolRunning = false;
       lastAction = DateTime.now();
       await _storage.setLastAction(lastAction!);
       notifyListeners();

@@ -11,7 +11,11 @@ auto-generated fresh on every single run (there's no persistent
 different, random signing key — no build could ever install as an update
 over the last one.
 
-## Setup (one-time)
+## Setup (one-time) — done, 2026-07-19
+
+The four secrets below are set on the repo, so CI is now signing with
+the real key. This section is kept as a reference for rotating the key
+or setting up a fresh clone.
 
 A real release keystore (`jarvis-release.jks`, alias `jarvis`) already
 exists locally, gitignored. To wire it into CI, add these as GitHub repo

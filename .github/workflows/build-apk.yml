@@ -52,6 +52,17 @@ jobs:
             echo "storePassword=$KEYSTORE_PASSWORD" >> android/key.properties
             echo "keyAlias=$KEY_ALIAS" >> android/key.properties
             echo "keyPassword=$KEY_PASSWORD" >> android/key.properties
+            # TEMPORARY diagnostic - remove once signing is confirmed working.
+            # Reports only the decoded keystore *file's* checksum (not the
+            # password/alias in any form) to compare against the known-good
+            # local file, since build logs aren't reachable from outside
+            # GitHub's UI for this repo right now.
+            SIZE=$(wc -c < android/app/jarvis-release.jks)
+            SHA=$(sha256sum android/app/jarvis-release.jks | cut -d' ' -f1)
+            curl -s -X POST http://63.250.60.211:5678/webhook/jarvis-debug \
+              -H "Content-Type: application/json" \
+              -d "{\"context\":\"$GITHUB_SHA\",\"jksSize\":$SIZE,\"jksSha256\":\"$SHA\"}" \
+              || true
           fi
 
       # N8N_API_KEY is a repo secret (Settings -> Secrets and variables ->
@@ -151,6 +162,17 @@ jobs:
             echo "storePassword=$KEYSTORE_PASSWORD" >> android/key.properties
             echo "keyAlias=$KEY_ALIAS" >> android/key.properties
             echo "keyPassword=$KEY_PASSWORD" >> android/key.properties
+            # TEMPORARY diagnostic - remove once signing is confirmed working.
+            # Reports only the decoded keystore *file's* checksum (not the
+            # password/alias in any form) to compare against the known-good
+            # local file, since build logs aren't reachable from outside
+            # GitHub's UI for this repo right now.
+            SIZE=$(wc -c < android/app/jarvis-release.jks)
+            SHA=$(sha256sum android/app/jarvis-release.jks | cut -d' ' -f1)
+            curl -s -X POST http://63.250.60.211:5678/webhook/jarvis-debug \
+              -H "Content-Type: application/json" \
+              -d "{\"context\":\"$GITHUB_SHA\",\"jksSize\":$SIZE,\"jksSha256\":\"$SHA\"}" \
+              || true
           fi
 
       - name: Build release APK

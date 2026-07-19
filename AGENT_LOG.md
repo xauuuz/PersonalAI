@@ -27,3 +27,9 @@ summary, and the changelog bullet that was proposed for it.
 - File: lib/services/tts_service.dart
 - Summary: Sanitize TTS text to remove punctuation characters that would be read aloud
 - Changelog: - TTS output now strips or replaces punctuation characters (dashes, arrows, asterisks, etc.) before speaking, preventing the engine from reading them aloud.
+
+## 2026-07-19T10:53:16.569Z
+- Request: Add a getter to ApiService called isConfigured that returns whether the n8n API key is set (non-empty).
+- File: lib/services/api_service.dart
+- Summary: Add isConfigured getter to ApiService to check if n8n API key is set
+- Changelog: - Added `isConfigured` getter to `ApiService` that returns whether the n8n API key is non-empty.

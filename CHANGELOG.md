@@ -30,6 +30,25 @@ add an entry here in the same pass.**
   as an update — the currently-installed app needs one manual
   uninstall. Every release after that shares this same key and updates
   install cleanly.
+- **Follow-up to the above**: activating the real key took five build
+  attempts to actually work. `KEYSTORE_BASE64` was corrupted on the first
+  try (copied from PowerShell's console display, which visually wraps
+  long lines — fixed by piping to `Set-Clipboard` instead of eyeballing
+  console output). Verified byte-for-byte correct after that (checksum
+  matched the local file exactly), yet signing kept failing with a
+  Java `KeytoolException: Given final block not properly padded` —
+  the textbook wrong-password symptom — even after re-setting
+  `KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD` twice. Both the
+  password and the keystore were independently verified correct with a
+  real local `jarsigner` signing test before concluding the values
+  themselves weren't the problem. Root cause: an invisible trailing
+  newline in how a secret value reached GitHub silently split it onto a
+  second line once written into `android/key.properties`, truncating
+  it — invisible in the base64 case (`base64 -d` ignores embedded
+  whitespace) but fatal for a plain password value. Fixed by stripping
+  all whitespace from these three secrets in the "Set up release
+  signing" CI step before writing them, regardless of how they got
+  there.
 
 ### Added
 - `auto-release` CI job (`.github/workflows/build-apk.yml`): every push to

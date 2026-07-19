@@ -61,9 +61,13 @@ jobs:
   # merge chip) previously landed silently — nothing cut a new release, so
   # UpdateService correctly reported "up to date" even though new code had
   # shipped to the repo. This job closes that gap: on every successful push
-  # to main, bump the patch+build version and push a matching tag, which
-  # triggers the `build` job above again (this time as a tag push) to
-  # actually publish the release.
+  # to main, bump the patch+build version, commit+tag that (for history),
+  # and build+publish the release itself right here.
+  #
+  # It does NOT rely on the tag push to re-trigger the `build` job above:
+  # pushes made with the default GITHUB_TOKEN deliberately do not fire
+  # other workflow runs (GitHub's built-in loop guard), so a tag pushed
+  # from within a workflow run never starts a new one on its own.
   auto-release:
     needs: build
     if: >
@@ -78,6 +82,7 @@ jobs:
           fetch-depth: 0
 
       - name: Bump version and tag
+        id: bump
         run: |
           set -e
           CURRENT=$(grep '^version:' pubspec.yaml | sed 's/version: //')
@@ -100,3 +105,27 @@ jobs:
           git push origin HEAD:main
           git tag "$NEW_TAG"
           git push origin "$NEW_TAG"
+          echo "tag=$NEW_TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - run: flutter pub get
+
+      - name: Build release APK
+        run: |
+          flutter build apk --release \
+            --dart-define=N8N_API_KEY=${{ secrets.N8N_API_KEY }}
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.bump.outputs.tag }}
+          files: build/app/outputs/flutter-apk/app-release.apk
+          generate_release_notes: true

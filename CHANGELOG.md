@@ -15,9 +15,23 @@ add an entry here in the same pass.**
 ### Added
 - **Morning Briefing suite** — calendar, job scout upgrade, morning
   briefing agent, and social/events discovery, per the four-part spec.
-  Fully wired end-to-end and live-tested against real data; only Google
-  Calendar OAuth and the Firebase service account remain (both require
-  your own manual setup - see README).
+  Fully wired end-to-end and live-tested against real data. Only Google
+  Calendar OAuth remains (needs your own Cloud Console setup + browser
+  consent - see README); the Firebase side is done.
+  - **Real push notifications are live.** Firebase service account
+    credential ("Firebase FCM (Jarvis)", n8n credential id
+    `U8Zd5jqEW4kT5a58`) wired into n8n's `googleApi` credential type with
+    the `firebase.messaging` scope, verified with a real accepted-message
+    response from Google before being wired into production. Morning
+    Briefing sends a push (topic `jarvis-paulo`, `data.type: 'briefing'`)
+    only on the 07:30 cron run, not the on-demand "what's my day" path -
+    an `Is Cron Run?` node checks `$('Schedule Trigger').isExecuted`
+    since both paths share the same downstream chain and a push on an
+    already-open-app on-demand request would just be noise. Job Scout
+    sends a push (`data.type: 'jobs'`) after every 07:00 run. Tapping
+    either routes to the right screen in-app
+    (`JarvisController._handlePushTap`, same transient-flag pattern as
+    `requestedBriefing` now also covers `requestedJobMatches`).
   - New models: `CalendarEvent`, `JobMatch`, `RadarEvent`, `BriefingData`/
     `WeatherSummary`. New `BriefingService` talking to four n8n webhooks
     (`jarvis-calendar`, `jarvis-jobs`, `jarvis-radar`,

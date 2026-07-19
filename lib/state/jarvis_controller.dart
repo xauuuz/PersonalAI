@@ -76,10 +76,21 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
 
   void clearRequestedBriefing() => requestedBriefing = null;
 
-  /// Tapping the 07:30 briefing push (or a job-match push) opens the
-  /// briefing screen the same way "what's my day" does - reuses
-  /// requestedBriefing so HomeScreen's listener handles both identically.
+  // Same transient-flag pattern for the Job Scout push - tapping it opens
+  // JobMatchesScreen. See clearRequestedJobMatches().
+  bool requestedJobMatches = false;
+
+  void clearRequestedJobMatches() => requestedJobMatches = false;
+
+  /// Routes a tapped push notification to the right in-app screen: the
+  /// 07:30 briefing push opens the briefing (same flow as "what's my
+  /// day"), the Job Scout push opens the job matches list.
   Future<void> _handlePushTap(Map<String, dynamic> data) async {
+    if (data['type'] == 'jobs') {
+      requestedJobMatches = true;
+      notifyListeners();
+      return;
+    }
     if (data['type'] != 'briefing') return;
     try {
       requestedBriefing = await _briefing.getLatestBriefing();

@@ -10,6 +10,7 @@ import '../widgets/hud_status_bar.dart';
 import '../widgets/mic_button.dart';
 import '../widgets/voice_mode_view.dart';
 import 'briefing_screen.dart';
+import 'job_matches_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -62,12 +63,25 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  void _openJobMatchesIfRequested(JarvisController controller) {
+    if (!controller.requestedJobMatches) return;
+    controller.clearRequestedJobMatches();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const JobMatchesScreen()),
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<JarvisController>(
       builder: (context, controller, _) {
         _scrollToBottom();
         _openBriefingIfRequested(controller);
+        _openJobMatchesIfRequested(controller);
 
         final micButton = MicButton(
           listening: controller.isListening,

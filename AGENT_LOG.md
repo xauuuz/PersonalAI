@@ -27,3 +27,9 @@ summary, and the changelog bullet that was proposed for it.
 - File: lib/services/tts_service.dart
 - Summary: Sanitize TTS text to remove punctuation characters that would be read aloud
 - Changelog: - TTS output now strips or replaces punctuation characters (dashes, arrows, asterisks, etc.) before speaking, preventing the engine from reading them aloud.
+
+## 2026-07-19T11:26:01.867Z
+- Request: Add a getter to ApiService called hasCustomBaseUrl that returns true if baseUrl does not contain the default n8n server IP 63.250.60.211.
+- File: lib/services/api_service.dart
+- Summary: Add hasCustomBaseUrl getter to ApiService
+- Changelog: - Added `hasCustomBaseUrl` getter to `ApiService` that returns true if `baseUrl` does not contain the default n8n server IP.

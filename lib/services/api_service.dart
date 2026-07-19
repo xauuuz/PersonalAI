@@ -25,6 +25,9 @@ class ApiService {
 
   ApiService({http.Client? client}) : _client = client ?? http.Client();
 
+  /// Returns true if [baseUrl] does not contain the default n8n server IP.
+  bool get hasCustomBaseUrl => !baseUrl.contains('63.250.60.211');
+
   /// Pings the backend health endpoint. Returns true if it responds OK.
   Future<bool> checkHealth() async {
     try {

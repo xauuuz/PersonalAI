@@ -51,3 +51,9 @@ summary, and the changelog bullet that was proposed for it.
 - File: lib/state/jarvis_controller.dart
 - Summary: Add isToolRunning loading indicator to JarvisController for tool call progress
 - Changelog: - Added `isToolRunning` loading indicator to `JarvisController` that is set to `true` during tool calls (e.g., reading files, fetching URLs) and exposed to the chat view for a subtle HUD-style animation.
+
+## 2026-07-19T15:39:46.811Z
+- Request: When the user switches to voice mode (VoiceModeView), automatically start listening without requiring a button press. The VoiceModeView currently receives a micButton widget as a parameter - instead, when voice mode is activated, auto-trigger the listening state immediately so the user doesn't have to press anything to speak. The listening should start as soon as voice mode opens, and stop when the user is done speaking or switches back to text mode.
+- File: lib/widgets/voice_mode_view.dart
+- Summary: VoiceModeView now auto-starts listening on activation without requiring a button press.
+- Changelog: - Voice mode now automatically starts listening when activated, no button press needed.

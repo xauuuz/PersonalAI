@@ -95,10 +95,24 @@ class VoiceService {
 
   bool get isListening => _speech.isListening;
 
+  /// Strips characters that read badly aloud (markdown emphasis, bullets,
+  /// arrows) before handing text to the TTS engine — Jarvis's replies are
+  /// plain chat text but can carry markdown-ish formatting.
+  String _sanitizeForSpeech(String text) {
+    return text
+        .replaceAll(RegExp(r'\s*[─→←↑↓↔↕➡⬅⬆⬇]\s*'), ' ')
+        .replaceAll('*', '')
+        .replaceAll('_', '')
+        .replaceAll(RegExp(r'•\s*'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
   Future<void> speak(String text) async {
-    if (text.trim().isEmpty) return;
+    final sanitized = _sanitizeForSpeech(text);
+    if (sanitized.isEmpty) return;
     await _tts.stop();
-    await _tts.speak(text);
+    await _tts.speak(sanitized);
   }
 
   Future<void> stopSpeaking() => _tts.stop();

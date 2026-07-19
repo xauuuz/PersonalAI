@@ -10,6 +10,28 @@ understand what already exists and why, without re-reading the whole
 codebase. **Whatever adds a change to this app — human or agent — should
 add an entry here in the same pass.**
 
+## [1.3.3] - 2026-07-19
+
+### Fixed
+- **PR #7 ("Sanitize TTS text...") broke the build again — 4th time a
+  self-update PR has done this (after #2, #5, #6).** It added a brand
+  new `lib/services/tts_service.dart` with two type errors
+  (`FlutterTts.getVoices`/`isLanguageAvailable` return `Future<dynamic>`,
+  not the declared `Future<List<dynamic>>`/`Future<bool>`), and — same
+  shape as PR #5's orphaned `VoiceModeView` — nothing imported this new
+  class, so even a correct version would never have actually run; real
+  TTS output goes through `VoiceService.speak()`. Deleted the dead
+  duplicate and ported the actual sanitization logic (strip arrows,
+  asterisks, underscores, bullets before speaking) into `VoiceService`
+  where it's genuinely wired in.
+- This is a pattern, not a one-off: every broken self-update PR so far
+  drafted its change from `CHANGELOG.md`/`AGENT_LOG.md` context alone,
+  with no read of the actual file it was creating/rewriting or of what
+  already calls into related code. Worth fixing at the source (make the
+  self-update workflow read the current file / list existing services
+  before drafting) rather than continuing to catch each break after the
+  fact.
+
 ## [1.3.2] - 2026-07-19
 
 ### Fixed

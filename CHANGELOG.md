@@ -45,6 +45,37 @@ add an entry here in the same pass.**
   answering — the workflow now tells it explicitly it's out of tool
   calls, and strips any leaked tokens as a fallback either way.
 
+### Fixed (same day, n8n-only — no app version bump, no code in this repo changed)
+Initial testing of the 1.3.0 backend surfaced three more real bugs, found
+and fixed by actually exercising the workflow rather than assuming it
+worked:
+- **No conversation memory.** Every message was a brand-new conversation —
+  the model had no idea what was said a turn ago, making any back-and-forth
+  (e.g. a clarifying question followed by "yes, go ahead") impossible.
+  Fixed with `$getWorkflowStaticData('global')`: a rolling window of the
+  last ~15 exchanges is now injected into every call and appended to after
+  every reply. Verified live — told it a fact in one message, asked for it
+  back in a separate request, got the right answer.
+- **Self-update over-investigating instead of acting.** Given a clear
+  build request, the model would sometimes call `list_repo_files` "to
+  check first" instead of `trigger_self_update` — and since only one tool
+  call happens per turn, investigating first meant the actual update never
+  fired. Fixed with an explicit instruction to call `trigger_self_update`
+  immediately for clear requests, plus lowering that call's temperature
+  (0.4 → 0.15) for more consistent tool-choice behavior.
+- **False "already done" claims.** After a turn where the model said
+  "I'll submit the PR now" without actually calling the tool (the bug
+  above), a later turn would read that back from memory and claim the
+  update was already shipped — pure hallucination, no PR existed. Fixed by
+  annotating the *stored* copy of any tool-free reply (never shown to the
+  user) with an explicit fact-check note, so the model's own history can't
+  be misread as a completed action it only ever talked about.
+
+All three verified against real GitHub state, not just plausible-looking
+replies: a genuine PR (#4, `lib/utils/wittiness_score.dart`) was opened
+end-to-end from a single natural-language chat message after these fixes
+landed.
+
 ## [1.2.1] - 2026-07-19
 
 ### Fixed

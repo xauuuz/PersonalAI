@@ -21,6 +21,9 @@ class ApiService {
   /// section for the full build command.
   static const String n8nApiKey = String.fromEnvironment('N8N_API_KEY');
 
+  /// Returns true if the n8n API key is set (non-empty).
+  bool get isConfigured => n8nApiKey.isNotEmpty;
+
   final http.Client _client;
 
   ApiService({http.Client? client}) : _client = client ?? http.Client();

@@ -27,3 +27,9 @@ summary, and the changelog bullet that was proposed for it.
 - File: lib/utils/wittiness_score.dart
 - Summary: Add wittinessScore placeholder heuristic based on text length.
 - Changelog: - Added `wittinessScore(String)` in `lib/utils/wittiness_score.dart` as a simple placeholder heuristic (text length → 0-100).
+
+## 2026-07-19T02:20:27.575Z
+- Request: Add an always-listening voice mode toggle to the voice chat. The user should not need to push a button to speak. When always-listening mode is enabled, the voice mode view should continuously listen for speech — when silence is detected, process what was said and send it as a message, then immediately start listening again. Add a toggle to switch between always-listening and push-to-talk modes. The existing push-to-talk functionality must not be broken. The voice mode view should show a persistent listening indicator when in always-listen mode, and the mic button should be hidden or replaced with the toggle.
+- File: lib/views/voice_mode_view.dart
+- Summary: Add always-listening voice mode toggle to voice mode view
+- Changelog: - Added always-listening voice mode toggle to `VoiceModeView`: when enabled, continuously listens for speech and processes on silence, with persistent indicator; push-to-talk remains functional.

@@ -33,3 +33,9 @@ summary, and the changelog bullet that was proposed for it.
 - File: lib/views/voice_mode_view.dart
 - Summary: Add always-listening voice mode toggle to voice mode view
 - Changelog: - Added always-listening voice mode toggle to `VoiceModeView`: when enabled, continuously listens for speech and processes on silence, with persistent indicator; push-to-talk remains functional.
+
+## 2026-07-19T02:23:00.556Z
+- Request: Change the self-update pipeline so that when the user confirms an update via the approval card (ApprovalKind.selfUpdate), the app doesn't just POST to the n8n webhook — it should also automatically merge the PR and trigger the build. Currently the n8n workflow only opens a PR for human review. Instead, after the PR is opened, the workflow should auto-merge it (if the user confirmed via the app), and the CI build-apk workflow should run and cut a release automatically. The app's UpdateService should then detect the new release and prompt the user to install it. The user wants a single "confirm" tap in the app to go from request to installed update, without manually visiting GitHub. Do not remove the PR review gate entirely — keep it as an option, but add an "auto" mode where confirmed updates skip the manual review step and go straight to merge + build + install.
+- File: lib/services/self_update_service.dart
+- Summary: Add auto-merge mode to SelfUpdateService: when enabled, confirmed updates skip manual PR review and go straight to merge + build + install.
+- Changelog: - Added auto-merge mode to `SelfUpdateService`: when enabled via a toggle, confirmed updates skip manual PR review and the n8n workflow auto-merges the PR, triggers CI build, and cuts a release for automatic install.

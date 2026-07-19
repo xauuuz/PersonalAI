@@ -13,6 +13,16 @@ add an entry here in the same pass.**
 ## [1.3.1] - 2026-07-19
 
 ### Fixed
+- **Update checks always found nothing, independent of the build being
+  broken.** `UpdateService` called `api.github.com` directly with no auth
+  header. `xauuuz/PersonalAI` is a private repo, so that request always
+  404'd — even a perfectly good release would never have been seen.
+  `versionCheckUrl` now points at the new "Jarvis Releases Proxy" n8n
+  workflow (id `wkVPoVd2xzDrpGTU`), which holds the real GitHub credential
+  server-side and mirrors the same `releases/latest` /
+  `releases?per_page=N` response shapes this class already expected —
+  same pattern as self-update and the main chat brokering GitHub access
+  through n8n instead of embedding another token in the client.
 - **The build had been silently broken since PR #2.** Three self-update
   PRs (#2 "Add MusicService...", #5 "Add always-listening voice mode...",
   #6 "Add auto-merge mode...") got merged without anyone running

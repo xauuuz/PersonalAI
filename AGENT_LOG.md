@@ -21,3 +21,9 @@ summary, and the changelog bullet that was proposed for it.
 - File: lib/services/music_service.dart
 - Summary: Add MusicService with playSearch method for Spotify search via spotify: URI scheme.
 - Changelog: - Added `MusicService.playSearch()` to open Spotify search results for a given song name, using the `spotify:search:` URI scheme.
+
+## 2026-07-19T10:41:32.618Z
+- Request: Fix the TTS (text-to-speech) output so it doesn't read punctuation characters aloud — specifically dashes (-), arrows (→), asterisks (*), and similar symbols. The TTS should either strip these characters from the text before speaking, or replace them with appropriate pauses/words (e.g. dash → "dash" or just silence). This should be done in the TTS service or wherever the text is prepared for speech synthesis.
+- File: lib/services/tts_service.dart
+- Summary: Sanitize TTS text to remove punctuation characters that would be read aloud
+- Changelog: - TTS output now strips or replaces punctuation characters (dashes, arrows, asterisks, etc.) before speaking, preventing the engine from reading them aloud.

@@ -14,6 +14,28 @@ add an entry here in the same pass.**
 
 ### Added
 
+- **Local network intelligence layer**: "scan my network" sweeps the
+  current WiFi /24 for live hosts and fingerprints each against a fixed set
+  of smart-home protocol ports (Hue, Kasa, Chromecast, Samsung Tizen, LG
+  webOS, UPnP/SSDP, MQTT, generic HTTP), then hands the results to a new
+  n8n workflow (`n8n/jarvis-network-intelligence.workflow.json` - import it
+  manually, see its Setup Notes sticky note) which looks up MAC vendors via
+  api.maclookup.app and upserts into a new Supabase `devices` table
+  (`n8n/devices_table.sql`). "what devices do I have", "turn on/off
+  [device]", and "set [device] to [value]" are now real voice/text
+  commands (`NetworkIntentService`, wired into `JarvisController`). Control
+  commands run directly from the phone/PC over the LAN, never through
+  n8n - n8n's VPS can't reach local subnet addresses. Real working control:
+  Hue (bridge pairing + group on/off/brightness/color), Kasa (legacy XOR
+  TCP protocol), generic HTTP REST. Cast/Samsung/LG webOS/UPnP/MQTT are
+  detected and tracked but control isn't implemented yet - each is its own
+  substantial proprietary-protocol project. "FULL CONTROL" arms immediate
+  self-update-pipeline escalation (still gated by your normal in-app
+  approval) when DeepSeek's research on an unrecognized manufacturer finds
+  a viable API; off by default, unknown devices just get researched and
+  you get notified either way. MAC address discovery is best-effort -
+  Android 10+ restricts ARP table access for privacy, so some devices will
+  have `mac: null` and fall back to protocol/port fingerprinting alone.
 - **"J. Mark 2" — Windows desktop build**, sharing the exact same
   backend/n8n brain, conversation memory, and nearly all code with J. Mark 1
   (Android). Required splitting the codebase into `packages/jarvis_core`

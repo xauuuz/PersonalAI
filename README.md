@@ -237,6 +237,50 @@ Spotify developer app and are out of scope until you want to set that up.
   Android and Windows aren't safe to build from the same `pub get` state
   until Firebase ships Windows binaries matching this MSVC toolset.
 
+## Local network intelligence
+
+Voice/text commands: "scan my network", "what devices do I have", "turn
+on/off [device]", "set [device] to [value]", "full control".
+
+- **Scanning** (`packages/jarvis_core/lib/services/network_scanner_service.dart`)
+  sweeps the phone/PC's current WiFi /24 with a concurrent TCP connect probe
+  plus one SSDP broadcast, fingerprinting each live host against a fixed
+  port list (Hue 80, Kasa 9999, Cast 8008, Samsung 8001/8002, LG webOS 3000,
+  MQTT 1883, UPnP via SSDP). MAC address lookup is best-effort — Android
+  10+ blocks apps from reading the full ARP table, so some devices come
+  back with `mac: null` and get identified from protocol fingerprint alone.
+- **Identification** — scanned devices are POSTed to the n8n workflow in
+  `n8n/jarvis-network-intelligence.workflow.json` (import it manually; see
+  its Setup Notes sticky note for the two things you need to fill in —
+  your Supabase project URL and an existing Header Auth credential). It
+  looks up MAC vendors via `api.maclookup.app`, and for any device it can't
+  fingerprint a protocol for, asks DeepSeek to research whether that
+  manufacturer publishes a control API. Storage is a Supabase `devices`
+  table (`n8n/devices_table.sql`, run once in the Supabase SQL editor).
+- **Control never goes through n8n** — n8n runs on a remote VPS that can't
+  reach `192.168.x.x` addresses, so `DeviceControlService` sends commands
+  directly from whichever device (phone/PC) is on the LAN. Real,
+  working control: Philips Hue (bridge pairing via the physical link
+  button, then group 0 on/off/brightness/color), TP-Link Kasa (the
+  legacy XOR-"encrypted" local protocol on port 9999), and generic HTTP
+  REST (best-effort convention, only as good as whatever API a device's
+  `api_endpoint`/`capabilities` were researched to be). Chromecast
+  (CastV2 is TLS+protobuf), Samsung Tizen and LG webOS (each with a
+  proprietary pairing handshake), UPnP, and MQTT are detected and tracked
+  but throw `UnimplementedProtocolException` — each is a substantial
+  standalone protocol implementation, not yet built.
+- **"FULL CONTROL"** toggles `JarvisController.networkFullControlEnabled`.
+  Off (default): unrecognized devices get MAC-vendor-identified, DeepSeek
+  researches their API as a read-only lookup, and you get a local
+  notification either way. On: if that research finds a viable API, the
+  workflow also POSTs to the existing `/jarvis-self-update` webhook to
+  draft real control code for it — still gated by the same in-app approval
+  tap every other self-update goes through, so nothing merges without you.
+- **Device name matching** (`JarvisController._findDevice`) is best-effort
+  until devices get a friendly name: exact/partial match on `name`, then
+  manufacturer, then a protocol-family guess from words like "lights",
+  "tv", "plug". A rename flow is a natural follow-up, not built yet.
+
 ## Self-update pipeline
 
 Saying "add a feature", "update the app", etc. is detected client-side

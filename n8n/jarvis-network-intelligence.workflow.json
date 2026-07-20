@@ -1,0 +1,256 @@
+{
+  "name": "Jarvis Network Intelligence",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Setup (do this after import)\n1. Run n8n/devices_table.sql once in the Supabase SQL editor.\n2. On **Upsert Supabase** and **Get Supabase Devices**: replace `YOUR-PROJECT` in the URL with your real Supabase project ref, and select your existing Supabase Header Auth credential (Authorization: Bearer <service_role_key> - the one already staged in the API registry per AGENT_LOG.md).\n3. On **DeepSeek Research**: select your existing DeepSeek Header Auth credential.\n4. Activate this workflow (toggle, top right).\n5. If your n8n version's Code node doesn't have global `fetch` available, swap the fetch() calls in **Lookup Vendors** for HTTP Request nodes instead - everything downstream still works the same.",
+        "height": 320,
+        "width": 420
+      },
+      "id": "note-setup",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-360, -80]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "jarvis-network/identify",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "identify-webhook",
+      "name": "Identify Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-140, 40],
+      "webhookId": "jarvis-network-identify"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const body = $input.first().json.body ?? $input.first().json;\nconst devices = body.devices || [];\nconst fullControl = !!body.fullControl;\n\nasync function lookupVendor(mac) {\n  if (!mac) return null;\n  try {\n    const res = await fetch(`https://api.maclookup.app/v2/macs/${mac}`);\n    if (!res.ok) return null;\n    const data = await res.json();\n    if (data.found === false) return null;\n    return data.company || null;\n  } catch (e) {\n    return null;\n  }\n}\n\nconst out = [];\nfor (const device of devices) {\n  const manufacturer = await lookupVendor(device.mac);\n  const protocol = device.protocol && device.protocol !== 'unknown' ? device.protocol : 'unknown';\n  const needsResearch = protocol === 'unknown' && !!manufacturer;\n  out.push({\n    json: {\n      ...device,\n      manufacturer: manufacturer || device.manufacturer || null,\n      protocol,\n      api_endpoint: device.api_endpoint || null,\n      capabilities: device.capabilities || {},\n      needs_research: needsResearch,\n      full_control: fullControl,\n    },\n  });\n}\nreturn out;"
+      },
+      "id": "lookup-vendors",
+      "name": "Lookup Vendors",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [80, 40]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "needs-research-cond",
+              "leftValue": "={{ $json.needs_research }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "needs-research-if",
+      "name": "Needs Research?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [300, 40]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.deepseek.com/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Content-Type", "value": "application/json" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"deepseek-chat\", messages: [{ role: \"user\", content: `A smart-home/IoT device on my LAN identified as manufacturer \"${$json.manufacturer}\" (ip ${$json.ip}, mac ${$json.mac || 'unknown'}). Does this manufacturer publish a local or cloud REST API for basic on/off control? Reply in 2-3 sentences: the API base URL and auth method if known, or say clearly if none is publicly documented.` }], max_tokens: 200 }) }}",
+        "options": {}
+      },
+      "id": "deepseek-research",
+      "name": "DeepSeek Research",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, -60]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const original = $('Needs Research?').item.json;\nconst research = $json.choices?.[0]?.message?.content || null;\nreturn {\n  json: {\n    ...original,\n    capabilities: { ...(original.capabilities || {}), research_note: research },\n    trigger_self_update: !!original.full_control && !!research,\n  },\n};"
+      },
+      "id": "attach-research-note",
+      "name": "Attach Research Note",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [740, -60]
+    },
+    {
+      "parameters": { "mode": "append", "options": {} },
+      "id": "combine",
+      "name": "Combine",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [960, 40]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\nconst devices = items.map((i) => ({\n  name: i.json.name || i.json.ip,\n  ip: i.json.ip,\n  mac: i.json.mac || null,\n  manufacturer: i.json.manufacturer || null,\n  protocol: i.json.protocol || 'unknown',\n  api_endpoint: i.json.api_endpoint || null,\n  capabilities: i.json.capabilities || {},\n  last_seen: new Date().toISOString(),\n}));\nconst selfUpdateCandidates = items\n  .filter((i) => i.json.trigger_self_update)\n  .map((i) => ({ manufacturer: i.json.manufacturer, note: i.json.capabilities?.research_note }));\nreturn [{ json: { devices, selfUpdateCandidates } }];"
+      },
+      "id": "prepare-rows",
+      "name": "Prepare Supabase Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1180, 40]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-PROJECT.supabase.co/rest/v1/devices?on_conflict=mac",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "Prefer", "value": "resolution=merge-duplicates,return=representation" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.devices) }}",
+        "options": {}
+      },
+      "id": "upsert-supabase",
+      "name": "Upsert Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1400, -40]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { devices: $input.all().map((i) => i.json) } }}",
+        "options": {}
+      },
+      "id": "respond-identify",
+      "name": "Respond Identify",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1620, -40]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "self-update-cond",
+              "leftValue": "={{ $json.selfUpdateCandidates.length }}",
+              "rightValue": 0,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "trigger-self-update-if",
+      "name": "Trigger Self-Update?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1400, 160]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/jarvis-self-update",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ request: `Add device-control support for ${$json.selfUpdateCandidates.map((c) => c.manufacturer).join(', ')} based on this research: ${$json.selfUpdateCandidates.map((c) => c.note).join(' | ')}` }) }}",
+        "options": {}
+      },
+      "id": "trigger-self-update",
+      "name": "Trigger Self-Update",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1620, 160]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "jarvis-network/devices",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "list-devices-webhook",
+      "name": "List Devices Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-140, 380],
+      "webhookId": "jarvis-network-devices"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://YOUR-PROJECT.supabase.co/rest/v1/devices?select=*&order=last_seen.desc",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "get-supabase-devices",
+      "name": "Get Supabase Devices",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [80, 380]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { devices: $input.all().map((i) => i.json) } }}",
+        "options": {}
+      },
+      "id": "respond-devices",
+      "name": "Respond Devices",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [300, 380]
+    }
+  ],
+  "connections": {
+    "Identify Webhook": { "main": [[{ "node": "Lookup Vendors", "type": "main", "index": 0 }]] },
+    "Lookup Vendors": { "main": [[{ "node": "Needs Research?", "type": "main", "index": 0 }]] },
+    "Needs Research?": {
+      "main": [
+        [{ "node": "DeepSeek Research", "type": "main", "index": 0 }],
+        [{ "node": "Combine", "type": "main", "index": 1 }]
+      ]
+    },
+    "DeepSeek Research": { "main": [[{ "node": "Attach Research Note", "type": "main", "index": 0 }]] },
+    "Attach Research Note": { "main": [[{ "node": "Combine", "type": "main", "index": 0 }]] },
+    "Combine": { "main": [[{ "node": "Prepare Supabase Rows", "type": "main", "index": 0 }]] },
+    "Prepare Supabase Rows": {
+      "main": [
+        [
+          { "node": "Upsert Supabase", "type": "main", "index": 0 },
+          { "node": "Trigger Self-Update?", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Upsert Supabase": { "main": [[{ "node": "Respond Identify", "type": "main", "index": 0 }]] },
+    "Trigger Self-Update?": { "main": [[{ "node": "Trigger Self-Update", "type": "main", "index": 0 }], []] },
+    "List Devices Webhook": { "main": [[{ "node": "Get Supabase Devices", "type": "main", "index": 0 }]] },
+    "Get Supabase Devices": { "main": [[{ "node": "Respond Devices", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}

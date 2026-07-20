@@ -8,6 +8,12 @@
          "install this app?" confirmation — this permission only allows
          JARVIS to trigger that prompt instead of it being blocked outright. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Network intelligence: subnet/gateway detection (ACCESS_WIFI_STATE)
+         and reading which network is active (ACCESS_NETWORK_STATE) for the
+         "scan my network" device scanner. Neither requires a runtime
+         prompt. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application

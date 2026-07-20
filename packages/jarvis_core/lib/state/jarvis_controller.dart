@@ -11,12 +11,17 @@ import '../services/api_service.dart';
 import '../services/approval_service.dart';
 import '../services/briefing_intent_service.dart';
 import '../services/briefing_service.dart';
+import '../services/device_control_service.dart';
 import '../services/music_service.dart';
+import '../services/network_intent_service.dart';
+import '../services/network_registry_service.dart';
+import '../services/network_scanner_service.dart';
 import '../services/notification_service.dart';
 import '../services/push_notification_handler.dart';
 import '../services/self_update_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
+import '../models/network_device.dart';
 import '../theme/hud_theme.dart';
 
 /// Jarvis's current overall status, driving the HUD ring / status dot
@@ -33,6 +38,9 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   final NotificationService _notifications;
   final SelfUpdateService _selfUpdate;
   final BriefingService _briefing;
+  final NetworkScannerService _scanner;
+  final DeviceControlService _deviceControl;
+  final NetworkRegistryService _networkRegistry;
   late final PushNotificationHandler _push;
   final _uuid = const Uuid();
 
@@ -49,13 +57,19 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     NotificationService? notifications,
     SelfUpdateService? selfUpdate,
     BriefingService? briefing,
+    NetworkScannerService? scanner,
+    DeviceControlService? deviceControl,
+    NetworkRegistryService? networkRegistry,
     PushNotificationHandler? push,
   })  : _api = api ?? ApiService(),
         _storage = storage ?? StorageService(),
         _voice = voice ?? VoiceService(),
         _notifications = notifications ?? NotificationService(),
         _selfUpdate = selfUpdate ?? SelfUpdateService(),
-        _briefing = briefing ?? BriefingService() {
+        _briefing = briefing ?? BriefingService(),
+        _scanner = scanner ?? NetworkScannerService(),
+        _deviceControl = deviceControl ?? DeviceControlService(),
+        _networkRegistry = networkRegistry ?? NetworkRegistryService() {
     // App shells that want real push (currently just Android/Firebase)
     // inject their own PushNotificationHandler; anything else - including
     // the Windows build - gets the no-op default.
@@ -132,6 +146,23 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
 
   void clearRequestedJobMatches() => requestedJobMatches = false;
 
+  // Local network intelligence — devices known from the last scan/Supabase
+  // load. "FULL CONTROL" arms n8n's identify workflow to research and wire
+  // up support for unrecognized manufacturers immediately instead of only
+  // notifying (see NetworkIntentService and network_registry_service.dart).
+  List<NetworkDevice> knownDevices = [];
+  bool networkScanning = false;
+  bool networkFullControlEnabled = false;
+
+  Future<void> _loadKnownDevices() async {
+    try {
+      knownDevices = await _networkRegistry.listDevices();
+    } catch (e) {
+      debugPrint('Failed to load known devices: $e');
+    }
+    notifyListeners();
+  }
+
   /// Routes a tapped push notification to the right in-app screen: the
   /// 07:30 briefing push opens the briefing (same flow as "what's my
   /// day"), the Job Scout push opens the job matches list.
@@ -189,6 +220,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
         Timer.periodic(const Duration(seconds: 15), (_) => _refreshHealth());
 
     unawaited(refreshAgents());
+    unawaited(_loadKnownDevices());
     notifyListeners();
   }
 
@@ -332,6 +364,49 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
       unawaited(MusicService.searchAndOpen(playQuery));
     }
 
+    if (NetworkIntentService.looksLikeFullControlToggle(trimmed)) {
+      networkFullControlEnabled = !networkFullControlEnabled;
+      _addMessage(trimmed, MessageSender.user);
+      _addMessage(
+        networkFullControlEnabled
+            ? "Full control armed — I'll automatically research and add "
+                'support for any unrecognized device I find from now on.'
+            : "Full control disarmed — unrecognized devices will just be "
+                "logged, and I'll notify you instead of acting on them.",
+        MessageSender.jarvis,
+      );
+      notifyListeners();
+      return;
+    }
+
+    if (NetworkIntentService.looksLikeScanRequest(trimmed)) {
+      await _scanNetwork(trimmed);
+      return;
+    }
+
+    if (NetworkIntentService.looksLikeListDevicesRequest(trimmed)) {
+      await _listDevices(trimmed);
+      return;
+    }
+
+    final toggle = NetworkIntentService.extractToggleCommand(trimmed);
+    if (toggle != null) {
+      final device = _findDevice(toggle.$1);
+      if (device != null) {
+        await _controlDeviceToggle(trimmed, device, toggle.$2);
+        return;
+      }
+    }
+
+    final level = NetworkIntentService.extractLevelCommand(trimmed);
+    if (level != null) {
+      final device = _findDevice(level.$1);
+      if (device != null) {
+        await _controlDeviceLevel(trimmed, device, level.$2);
+        return;
+      }
+    }
+
     if (SelfUpdateService.looksLikeUpdateRequest(trimmed)) {
       pendingApprovals.add(ApprovalRequest(
         id: _uuid.v4(),
@@ -388,6 +463,172 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     lastAction = DateTime.now();
     await _storage.setLastAction(lastAction!);
     notifyListeners();
+  }
+
+  Future<void> _scanNetwork(String userText) async {
+    _addMessage(userText, MessageSender.user);
+    networkScanning = true;
+    _isToolRunning = true;
+    notifyListeners();
+
+    try {
+      final scanned = await _scanner.scan();
+      if (scanned.isEmpty) {
+        _addMessage("Scan complete — didn't find any devices on the network.", MessageSender.jarvis);
+      } else {
+        final previousMacs = knownDevices.map((d) => d.mac).whereType<String>().toSet();
+        knownDevices = await _networkRegistry.identify(scanned, fullControl: networkFullControlEnabled);
+        _addMessage(_summarizeScan(knownDevices), MessageSender.jarvis);
+        await _notifyNewUnknownDevices(knownDevices, previousMacs);
+      }
+      _hasError = false;
+    } catch (e) {
+      _addMessage('Network scan failed: $e', MessageSender.jarvis);
+      _hasError = true;
+    } finally {
+      networkScanning = false;
+      _isToolRunning = false;
+      lastAction = DateTime.now();
+      await _storage.setLastAction(lastAction!);
+      notifyListeners();
+    }
+  }
+
+  String _summarizeScan(List<NetworkDevice> devices) {
+    final byProtocol = <DeviceProtocol, int>{};
+    for (final d in devices) {
+      byProtocol[d.protocol] = (byProtocol[d.protocol] ?? 0) + 1;
+    }
+    final parts = byProtocol.entries.map((e) => '${e.value} ${deviceProtocolToString(e.key)}').join(', ');
+    return 'Scan complete — found ${devices.length} device${devices.length == 1 ? '' : 's'}: $parts.';
+  }
+
+  /// Alerts Paulo about newly-seen unrecognized devices — the n8n identify
+  /// workflow can't reliably push notifications without knowing whatever
+  /// Telegram/FCM setup is already in place, so this handles it client-side
+  /// instead, the same way as every other Jarvis notification in this app.
+  Future<void> _notifyNewUnknownDevices(List<NetworkDevice> devices, Set<String> previousMacs) async {
+    final newUnknown = devices.where((d) =>
+        d.protocol == DeviceProtocol.unknown &&
+        d.manufacturer != null &&
+        (d.mac == null || !previousMacs.contains(d.mac)));
+    for (final device in newUnknown) {
+      final body = 'Found a ${device.manufacturer} device — '
+          '${networkFullControlEnabled ? "I'm researching support for it now." : "researched its API, tap to review."}';
+      unawaited(_notifications.notify(title: 'Jarvis', body: body));
+    }
+  }
+
+  Future<void> _listDevices(String userText) async {
+    _addMessage(userText, MessageSender.user);
+    notifyListeners();
+    try {
+      knownDevices = await _networkRegistry.listDevices();
+      if (knownDevices.isEmpty) {
+        _addMessage("No known devices yet — try 'scan my network' first.", MessageSender.jarvis);
+      } else {
+        final lines = knownDevices.map((d) {
+          final label = d.manufacturer ?? deviceProtocolToString(d.protocol);
+          return '- ${d.name} ($label)';
+        }).join('\n');
+        _addMessage('Known devices:\n$lines', MessageSender.jarvis);
+      }
+      _hasError = false;
+    } catch (e) {
+      _addMessage('Could not load your devices: $e', MessageSender.jarvis);
+      _hasError = true;
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  /// Best-effort match against a spoken/typed device query: exact or
+  /// partial name match first, then manufacturer, then a protocol-family
+  /// guess from common words ("lights", "tv", "plug") — since devices only
+  /// have a friendly `name` once one's been set (e.g. via Supabase), this
+  /// fallback is what makes voice commands usable before that happens.
+  NetworkDevice? _findDevice(String query) {
+    final q = query.toLowerCase().trim();
+    for (final d in knownDevices) {
+      if (d.name.toLowerCase() == q) return d;
+    }
+    for (final d in knownDevices) {
+      if (d.name.toLowerCase().contains(q) || q.contains(d.name.toLowerCase())) return d;
+    }
+    for (final d in knownDevices) {
+      final manufacturer = (d.manufacturer ?? '').toLowerCase();
+      if (manufacturer.isNotEmpty && (manufacturer.contains(q) || q.contains(manufacturer))) return d;
+    }
+    if (q.contains('light') || q.contains('lamp')) {
+      for (final d in knownDevices) {
+        if (d.protocol == DeviceProtocol.hue || (d.protocol == DeviceProtocol.kasa && d.hasCapability('dim'))) {
+          return d;
+        }
+      }
+    }
+    if (q.contains('tv') || q.contains('television')) {
+      for (final d in knownDevices) {
+        if (d.protocol == DeviceProtocol.cast || d.protocol == DeviceProtocol.samsungTv || d.protocol == DeviceProtocol.lgWebos) {
+          return d;
+        }
+      }
+    }
+    if (q.contains('plug') || q.contains('switch') || q.contains('outlet')) {
+      for (final d in knownDevices) {
+        if (d.protocol == DeviceProtocol.kasa) return d;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _controlDeviceToggle(String userText, NetworkDevice device, bool turnOn) async {
+    _addMessage(userText, MessageSender.user);
+    isSending = true;
+    notifyListeners();
+    try {
+      await _deviceControl.setOn(device, turnOn);
+      _addMessage('${device.name} is now ${turnOn ? 'on' : 'off'}.', MessageSender.jarvis);
+      _hasError = false;
+    } on HueNotPairedException catch (e) {
+      _addMessage(e.message, MessageSender.jarvis);
+    } on UnimplementedProtocolException catch (e) {
+      _addMessage(e.message, MessageSender.jarvis);
+    } catch (e) {
+      _addMessage('Could not control ${device.name}: $e', MessageSender.jarvis);
+      _hasError = true;
+    } finally {
+      isSending = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _controlDeviceLevel(String userText, NetworkDevice device, int value) async {
+    _addMessage(userText, MessageSender.user);
+    final capability = device.hasCapability('dim')
+        ? 'dim'
+        : device.hasCapability('volume')
+            ? 'volume'
+            : null;
+    if (capability == null) {
+      _addMessage("${device.name} doesn't support a settable level.", MessageSender.jarvis);
+      notifyListeners();
+      return;
+    }
+    isSending = true;
+    notifyListeners();
+    try {
+      await _deviceControl.setLevel(device, capability, value);
+      _addMessage('${device.name} set to $value%.', MessageSender.jarvis);
+      _hasError = false;
+    } on UnimplementedProtocolException catch (e) {
+      _addMessage(e.message, MessageSender.jarvis);
+    } catch (e) {
+      _addMessage('Could not control ${device.name}: $e', MessageSender.jarvis);
+      _hasError = true;
+    } finally {
+      isSending = false;
+      notifyListeners();
+    }
   }
 
   void deny(ApprovalRequest request) {
@@ -500,6 +741,9 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     _healthTimer?.cancel();
     _api.dispose();
     _briefing.dispose();
+    _scanner.dispose();
+    _deviceControl.dispose();
+    _networkRegistry.dispose();
     super.dispose();
   }
 }

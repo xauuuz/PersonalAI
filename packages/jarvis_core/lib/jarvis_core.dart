@@ -8,6 +8,7 @@ export 'models/approval_request.dart';
 export 'models/briefing.dart';
 export 'models/calendar_event.dart';
 export 'models/chat_message.dart';
+export 'models/hud_mode.dart';
 export 'models/job_match.dart';
 export 'models/radar_event.dart';
 
@@ -37,9 +38,13 @@ export 'screens/home_screen.dart';
 export 'screens/job_matches_screen.dart';
 
 export 'widgets/approval_card.dart';
+export 'widgets/boot_sequence_view.dart';
 export 'widgets/calendar_timeline_node.dart';
 export 'widgets/chat_bubble.dart';
-export 'widgets/hud_listening_ring.dart';
+export 'widgets/hud_app_bar.dart';
+export 'widgets/hud_circle.dart';
+export 'widgets/hud_more_menu_sheet.dart';
+export 'widgets/hud_node_map.dart';
 export 'widgets/hud_status_bar.dart';
 export 'widgets/mic_button.dart';
 export 'widgets/text_focus_view.dart';

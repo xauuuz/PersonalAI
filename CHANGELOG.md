@@ -14,6 +14,50 @@ add an entry here in the same pass.**
 
 ### Added
 
+- **Major HUD/UX overhaul — "the circle IS the interface."**
+  - `HudCircle` (replaces `HudListeningRing`) - five distinct animation
+    characters driven by a new `HudMode` (idle/working/listening/speaking/
+    error), not just one "active" bool: opposite-rotating tick rings +
+    orbital dots (idle), faster spin + more arc segments (working), a
+    real-time mic-volume-reactive waveform (listening - see
+    `VoiceService.startListening`'s new `onSoundLevelChange` param), a
+    simulated speech-rhythm waveform (speaking - flutter_tts exposes no
+    real amplitude callback, so this is a timed envelope, not real audio),
+    and a slow red warning pulse (error). Status color transitions
+    (blue/yellow/red/green) now cross-fade via `TweenAnimationBuilder`
+    instead of snapping instantly.
+  - `BootSequenceView` - types out the intro lines 400ms apart at launch,
+    then waits for the real health check; only shows actual error text
+    after a full 15s of no connection, never before.
+  - `HudNodeMapScreen` - full-screen interactive map (long-press the HUD
+    circle to open it): JARVIS CORE at center, DeepSeek/Claude API/n8n on
+    the inner ring, the API registry on the middle ring, active n8n
+    workflows on the outer ring. Custom pan/zoom/rotate via
+    `ScaleGestureRecognizer` (not `InteractiveViewer` - it doesn't support
+    rotation), pulsing connection lines, tap a node for a status sheet
+    (API nodes get a real "test connection" button wired to the existing
+    registry test endpoint).
+  - Top bar cleanup: `HudAppBar` now shows only the title (tap it for the
+    "more" menu) on the left and status dot + agent count + a live clock
+    on the right - everything else (voice picker, briefing, job matches,
+    API registry, dashboard/chat toggle, + Android's update-checker and
+    version history) moved into `HudMoreMenuSheet`, a bottom sheet, so
+    nothing became unreachable.
+  - Haptics: light tap on listen start, medium pulse on every Jarvis
+    reply, heavy pulse on errors and new approval requests.
+  - `ApiService.sendCommand` retries 3x with a 2s delay before throwing.
+    `StorageService` caches the last 10 request/reply pairs locally so an
+    identical repeat (e.g. a hands-free voice retrigger) resolves
+    instantly instead of round-tripping to n8n again.
+  - Voice mode's always-listening hands-free loop was already built (see
+    the previous entry below) - this pass added the real-time volume
+    plumbing and folded its status label into "ALWAYS LISTENING".
+  - **Not built**: true background Spotify playback. Opening any
+    app-handled URI via `url_launcher` foregrounds that app - that's
+    Android's task-switching model, not something a deep link can route
+    around. Documented clearly in `music_service.dart` rather than faking
+    it; real background control needs Spotify's App Remote SDK (a separate
+    native integration + developer app registration).
 - **Vector memory workflows, actually built this time**
   (`n8n/jarvis-vector-memory.workflow.json`, `n8n/memories_table.sql` -
   import/run manually, see the workflow's Setup Notes). PR #24 documented

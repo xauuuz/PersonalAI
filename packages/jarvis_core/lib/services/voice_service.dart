@@ -68,15 +68,20 @@ class VoiceService {
 
   Future<void> setVoice(Map<String, String> voice) => _tts.setVoice(voice);
 
-  /// Starts listening; [onPartial] fires on every partial/final transcript.
+  /// Starts listening; [onResult] fires on every partial/final transcript,
+  /// [onSoundLevelChange] fires continuously with the raw mic input level
+  /// (roughly -2 to 10, Android's onRmsChanged range) - used to drive the
+  /// HUD circle's real-time listening waveform.
   Future<void> startListening({
     required void Function(String text, bool isFinal) onResult,
+    void Function(double level)? onSoundLevelChange,
   }) async {
     if (!_speechAvailable) return;
     await _speech.listen(
       onResult: (result) {
         onResult(result.recognizedWords, result.finalResult);
       },
+      onSoundLevelChange: onSoundLevelChange,
       listenOptions: SpeechListenOptions(
         listenMode: ListenMode.confirmation,
         partialResults: true,

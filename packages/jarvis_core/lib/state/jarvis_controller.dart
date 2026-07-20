@@ -1,12 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/agent_workflow.dart';
+import '../models/api_entry.dart';
 import '../models/approval_request.dart';
 import '../models/briefing.dart';
 import '../models/chat_message.dart';
+import '../models/hud_mode.dart';
+import '../services/api_registry_service.dart';
 import '../services/api_service.dart';
 import '../services/approval_service.dart';
 import '../services/briefing_intent_service.dart';
@@ -41,6 +45,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   final NetworkScannerService _scanner;
   final DeviceControlService _deviceControl;
   final NetworkRegistryService _networkRegistry;
+  final ApiRegistryService _apiRegistry;
   late final PushNotificationHandler _push;
   final _uuid = const Uuid();
 
@@ -60,6 +65,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     NetworkScannerService? scanner,
     DeviceControlService? deviceControl,
     NetworkRegistryService? networkRegistry,
+    ApiRegistryService? apiRegistry,
     PushNotificationHandler? push,
   })  : _api = api ?? ApiService(),
         _storage = storage ?? StorageService(),
@@ -69,7 +75,8 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
         _briefing = briefing ?? BriefingService(),
         _scanner = scanner ?? NetworkScannerService(),
         _deviceControl = deviceControl ?? DeviceControlService(),
-        _networkRegistry = networkRegistry ?? NetworkRegistryService() {
+        _networkRegistry = networkRegistry ?? NetworkRegistryService(),
+        _apiRegistry = apiRegistry ?? ApiRegistryService() {
     // App shells that want real push (currently just Android/Firebase)
     // inject their own PushNotificationHandler; anything else - including
     // the Windows build - gets the no-op default.
@@ -80,6 +87,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   final List<ChatMessage> messages = [];
   final List<ApprovalRequest> pendingApprovals = [];
   List<AgentWorkflow> agents = [];
+  List<ApiEntry> apiEntries = [];
 
   bool serverOnline = false;
   DateTime? lastAction;
@@ -89,6 +97,23 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   bool voiceReady = false;
   bool voiceOnlyMode = false;
   String liveTranscript = '';
+
+  /// Real-time mic input level (0-1) while [isListening], driving
+  /// HudCircle's listening waveform - see VoiceService.startListening's
+  /// onSoundLevelChange plumbing.
+  double liveVolume = 0;
+
+  /// Fixed intro lines for BootSequenceView, typed out 400ms apart. The
+  /// final "All systems online" / error line isn't in this list - it's
+  /// decided at runtime from the actual connection result, not typed as a
+  /// scripted line regardless of whether the backend is reachable.
+  static const List<String> bootLines = [
+    'J.A.R.V.I.S — Just A Rather Very Intelligent System',
+    'Initializing core systems...',
+    'Connecting to agent network...',
+    'Loading API registry...',
+    'Calibrating sensors...',
+  ];
 
   // Loading indicator for tool calls (e.g., reading files, fetching URLs, calling tools)
   bool _isToolRunning = false;
@@ -130,6 +155,20 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
       case AppStatus.normal:
         return HudColors.accentBright;
     }
+  }
+
+  /// Drives HudCircle's animation character (separate from [statusHudColor],
+  /// which carries the blue/yellow/red/green tint). Listening/speaking take
+  /// priority over everything else since they're the most physically
+  /// immediate states - you're mid-conversation, not just waiting.
+  HudMode get hudMode {
+    if (isListening) return HudMode.listening;
+    if (isSpeaking) return HudMode.speaking;
+    if (_hasError) return HudMode.error;
+    if (isSending || briefingLoading || _isToolRunning || networkScanning) {
+      return HudMode.working;
+    }
+    return HudMode.idle;
   }
 
   // "What's my day?" briefing requests. requestedBriefing is transient -
@@ -220,6 +259,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
         Timer.periodic(const Duration(seconds: 15), (_) => _refreshHealth());
 
     unawaited(refreshAgents());
+    unawaited(refreshApiEntries());
     unawaited(_loadKnownDevices());
     notifyListeners();
   }
@@ -307,8 +347,15 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Set when a health check fails - BootSequenceView shows this verbatim
+  /// if the connection hasn't come up after 15s. Cleared on the next
+  /// successful check.
+  String? lastConnectionError;
+
   Future<void> _refreshHealth() async {
-    serverOnline = await _api.checkHealth();
+    final error = await _api.checkHealthDetailed();
+    serverOnline = error == null;
+    lastConnectionError = error;
     if (!serverOnline) {
       _hasError = true;
     } else if (_hasError) {
@@ -322,6 +369,16 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
       agents = await _api.fetchWorkflows();
     } catch (e) {
       debugPrint('Failed to fetch agents: $e');
+    }
+    notifyListeners();
+  }
+
+  /// APIs in the registry - the HUD Node Map's middle ring.
+  Future<void> refreshApiEntries() async {
+    try {
+      apiEntries = await _apiRegistry.listApis();
+    } catch (e) {
+      debugPrint('Failed to fetch API registry entries: $e');
     }
     notifyListeners();
   }
@@ -348,7 +405,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
       try {
         requestedBriefing = await _briefing.requestBriefingNow();
       } catch (e) {
-        _addMessage('Could not put your briefing together: $e', MessageSender.jarvis);
+        _addMessage('Could not put your briefing together: $e', MessageSender.jarvis, isError: true);
       } finally {
         briefingLoading = false;
         notifyListeners();
@@ -417,6 +474,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
         createdAt: DateTime.now(),
       ));
       notifyListeners();
+      unawaited(HapticFeedback.heavyImpact());
       return;
     }
 
@@ -429,6 +487,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
         createdAt: DateTime.now(),
       ));
       notifyListeners();
+      unawaited(HapticFeedback.heavyImpact());
       return;
     }
 
@@ -483,7 +542,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
       }
       _hasError = false;
     } catch (e) {
-      _addMessage('Network scan failed: $e', MessageSender.jarvis);
+      _addMessage('Network scan failed: $e', MessageSender.jarvis, isError: true);
       _hasError = true;
     } finally {
       networkScanning = false;
@@ -535,7 +594,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
       }
       _hasError = false;
     } catch (e) {
-      _addMessage('Could not load your devices: $e', MessageSender.jarvis);
+      _addMessage('Could not load your devices: $e', MessageSender.jarvis, isError: true);
       _hasError = true;
     } finally {
       notifyListeners();
@@ -594,7 +653,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     } on UnimplementedProtocolException catch (e) {
       _addMessage(e.message, MessageSender.jarvis);
     } catch (e) {
-      _addMessage('Could not control ${device.name}: $e', MessageSender.jarvis);
+      _addMessage('Could not control ${device.name}: $e', MessageSender.jarvis, isError: true);
       _hasError = true;
     } finally {
       isSending = false;
@@ -623,7 +682,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     } on UnimplementedProtocolException catch (e) {
       _addMessage(e.message, MessageSender.jarvis);
     } catch (e) {
-      _addMessage('Could not control ${device.name}: $e', MessageSender.jarvis);
+      _addMessage('Could not control ${device.name}: $e', MessageSender.jarvis, isError: true);
       _hasError = true;
     } finally {
       isSending = false;
@@ -645,7 +704,13 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     try {
-      final reply = await _api.sendCommand(text);
+      // A cached hit (identical text sent recently - e.g. a hands-free
+      // voice retrigger) resolves instantly instead of round-tripping to
+      // n8n again; ApiService.sendCommand's own retry only covers a single
+      // in-flight attempt failing, not a repeat of an already-answered one.
+      final cached = await _storage.getCachedResponse(text);
+      final reply = cached ?? await _api.sendCommand(text);
+      if (cached == null) unawaited(_storage.cacheResponse(text, reply));
       _addMessage(reply, MessageSender.jarvis);
       _hasError = false;
       unawaited(_voice.speak(reply));
@@ -654,7 +719,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
       }
     } catch (e) {
       final err = 'Error reaching Jarvis: $e';
-      _addMessage(err, MessageSender.jarvis);
+      _addMessage(err, MessageSender.jarvis, isError: true);
       _hasError = true;
     } finally {
       isSending = false;
@@ -665,7 +730,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  void _addMessage(String text, MessageSender sender) {
+  void _addMessage(String text, MessageSender sender, {bool isError = false}) {
     messages.add(ChatMessage(
       id: _uuid.v4(),
       text: text,
@@ -674,6 +739,9 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     ));
     unawaited(_storage.saveHistory(messages));
     notifyListeners();
+    if (sender == MessageSender.jarvis) {
+      unawaited(isError ? HapticFeedback.heavyImpact() : HapticFeedback.mediumImpact());
+    }
   }
 
   Future<void> clearHistory() async {
@@ -699,6 +767,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     isListening = true;
     liveTranscript = '';
     notifyListeners();
+    unawaited(HapticFeedback.lightImpact());
 
     await _voice.startListening(
       onResult: (text, isFinal) {
@@ -710,6 +779,12 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
         // a turn, only to start over early if wanted.
         if (isFinal) unawaited(_onListenFinished());
       },
+      onSoundLevelChange: (level) {
+        // Raw range is roughly -2 to 10 (Android's onRmsChanged) - normalize
+        // to 0-1 for HudCircle's waveform.
+        liveVolume = ((level + 2) / 12).clamp(0.0, 1.0);
+        notifyListeners();
+      },
     );
   }
 
@@ -720,6 +795,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _onListenFinished() async {
     if (!isListening) return; // guards the manual-stop + auto-final double-fire
     isListening = false;
+    liveVolume = 0;
     final text = liveTranscript;
     liveTranscript = '';
     notifyListeners();

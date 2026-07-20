@@ -3,28 +3,33 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/chat_message.dart';
+import '../models/hud_mode.dart';
 import '../theme/hud_theme.dart';
-import 'hud_listening_ring.dart';
+import 'hud_circle.dart';
 
-/// Default text-chat view: the HUD ring plus only the latest exchange,
+/// Default text-chat view: the HUD circle plus only the latest exchange,
 /// mirroring VoiceModeView's focus rather than a scrolling transcript.
 /// Jarvis's reply reveals word-by-word as if it were being spoken. A
 /// pending self-update merge link takes over the center entirely and
-/// turns the ring green, since that's the one thing that needs YOUR tap.
+/// turns the circle green, since that's the one thing that needs YOUR tap.
 class TextFocusView extends StatelessWidget {
   final List<ChatMessage> messages;
   final bool isSending;
+  final HudMode hudMode;
   final Color ringColor;
   final String? mergeLink;
   final VoidCallback onTapMerge;
+  final VoidCallback onOpenNodeMap;
 
   const TextFocusView({
     super.key,
     required this.messages,
     required this.isSending,
+    required this.hudMode,
     required this.ringColor,
     required this.mergeLink,
     required this.onTapMerge,
+    required this.onOpenNodeMap,
   });
 
   ChatMessage? _lastFrom(MessageSender sender) {
@@ -38,13 +43,15 @@ class TextFocusView extends StatelessWidget {
   Widget build(BuildContext context) {
     final lastUser = _lastFrom(MessageSender.user);
     final lastJarvis = _lastFrom(MessageSender.jarvis);
-    final ringActive = isSending || mergeLink != null;
 
     return Column(
       children: [
         Expanded(
           child: Center(
-            child: HudListeningRing(active: ringActive, size: 240, color: ringColor),
+            child: GestureDetector(
+              onLongPress: onOpenNodeMap,
+              child: HudCircle(mode: hudMode, size: 240, color: ringColor),
+            ),
           ),
         ),
         if (mergeLink != null)

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/chat_message.dart';
@@ -8,6 +10,8 @@ class StorageService {
   static const _selectedVoiceKey = 'jarvis_selected_voice_name';
   static const _savedJobIdsKey = 'jarvis_saved_job_ids';
   static const _dismissedJobIdsKey = 'jarvis_dismissed_job_ids';
+  static const _responseCacheKey = 'jarvis_response_cache';
+  static const _responseCacheLimit = 10;
 
   Future<List<ChatMessage>> loadHistory() async {
     final prefs = await SharedPreferences.getInstance();
@@ -77,5 +81,42 @@ class StorageService {
     final ids = (prefs.getStringList(_dismissedJobIdsKey) ?? []).toSet()
       ..add(id);
     await prefs.setStringList(_dismissedJobIdsKey, ids.toList());
+  }
+
+  /// A bounded local cache of the last [_responseCacheLimit] Jarvis
+  /// replies, keyed by the exact request text - lets an identical repeated
+  /// message (e.g. a hands-free voice retrigger) resolve instantly instead
+  /// of round-tripping to n8n again.
+  Future<String?> getCachedResponse(String message) async {
+    final entries = await _loadResponseCache();
+    for (final e in entries.reversed) {
+      if (e['message'] == message) return e['reply'];
+    }
+    return null;
+  }
+
+  Future<void> cacheResponse(String message, String reply) async {
+    final entries = await _loadResponseCache();
+    entries.removeWhere((e) => e['message'] == message);
+    entries.add({'message': message, 'reply': reply});
+    while (entries.length > _responseCacheLimit) {
+      entries.removeAt(0);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_responseCacheKey, jsonEncode(entries));
+  }
+
+  Future<List<Map<String, String>>> _loadResponseCache() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_responseCacheKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded
+          .map((e) => Map<String, String>.from(e as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
   }
 }

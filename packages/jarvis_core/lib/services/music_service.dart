@@ -4,6 +4,19 @@ import 'package:url_launcher/url_launcher.dart';
 /// Spotify Web API integration here (that would need your own Spotify
 /// developer app + OAuth) — this just hands off track/search intents to
 /// whatever Spotify app is already installed and signed in on the phone.
+///
+/// **Playing "in the background" isn't achievable this way.** Opening any
+/// app-handled URI (via `url_launcher`'s `externalApplication` mode, the
+/// only mode that actually triggers Spotify instead of an in-app webview)
+/// foregrounds that app - that's Android's task-switching model, not a
+/// library limitation `launchUrl` flags can route around. Genuine
+/// background playback needs Spotify's App Remote SDK: a separate native
+/// Android integration requiring a registered Spotify developer app,
+/// OAuth, and platform-channel code - a project of its own, not a tweak to
+/// this file. `spotify:search:` also only opens Spotify's search results,
+/// not autoplay - resolving a query to a specific track that autoplays
+/// on open needs the Spotify Web API's search endpoint (Client Credentials
+/// OAuth, no user login required, but still a separate developer app).
 class MusicService {
   static final RegExp _spotifyPattern = RegExp(
     r'(spotify:(?:track|album|artist|playlist|search):[^\s]+)'

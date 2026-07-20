@@ -6,7 +6,7 @@ import '../state/jarvis_controller.dart';
 import '../theme/hud_theme.dart';
 import '../widgets/approval_card.dart';
 import '../widgets/chat_bubble.dart';
-import '../widgets/hud_status_bar.dart';
+import '../widgets/hud_node_map.dart';
 import '../widgets/mic_button.dart';
 import '../widgets/text_focus_view.dart';
 import '../widgets/voice_mode_view.dart';
@@ -77,6 +77,10 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  void _openNodeMap(JarvisController controller) {
+    HudNodeMapScreen.show(context, agents: controller.agents, apiEntries: controller.apiEntries);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<JarvisController>(
@@ -94,42 +98,45 @@ class _HomeScreenState extends State<HomeScreen> {
 
         return Column(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: HudStatusBar(
-                    serverOnline: controller.serverOnline,
-                    activeAgents: controller.activeAgentCount,
-                    lastAction: controller.lastAction,
-                  ),
-                ),
-                if (!controller.voiceOnlyMode)
+            // Deliberately minimal - just the two mode-switching affordances
+            // item 3 explicitly still allows ("small icon ... to open full
+            // conversation history"), not a status bar. Connection/agent/
+            // time status now lives only in HudAppBar (see main.dart).
+            Padding(
+              padding: const EdgeInsets.only(top: 4, right: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (!controller.voiceOnlyMode)
+                    IconButton(
+                      tooltip: _showFullConversation
+                          ? 'Show focus view'
+                          : 'Show full conversation',
+                      onPressed: () => setState(
+                          () => _showFullConversation = !_showFullConversation),
+                      icon: Icon(
+                        _showFullConversation
+                            ? Icons.blur_circular
+                            : Icons.history,
+                        size: 20,
+                        color: HudColors.textSecondary,
+                      ),
+                    ),
                   IconButton(
-                    tooltip: _showFullConversation
-                        ? 'Show focus view'
-                        : 'Show full conversation',
-                    onPressed: () => setState(
-                        () => _showFullConversation = !_showFullConversation),
+                    tooltip: controller.voiceOnlyMode
+                        ? 'Switch to chat mode'
+                        : 'Switch to voice mode',
+                    onPressed: controller.toggleVoiceOnlyMode,
                     icon: Icon(
-                      _showFullConversation
-                          ? Icons.blur_circular
-                          : Icons.history,
-                      color: HudColors.accent,
+                      controller.voiceOnlyMode
+                          ? Icons.chat_bubble_outline
+                          : Icons.graphic_eq,
+                      size: 20,
+                      color: HudColors.textSecondary,
                     ),
                   ),
-                IconButton(
-                  tooltip: controller.voiceOnlyMode
-                      ? 'Switch to chat mode'
-                      : 'Switch to voice mode',
-                  onPressed: controller.toggleVoiceOnlyMode,
-                  icon: Icon(
-                    controller.voiceOnlyMode
-                        ? Icons.chat_bubble_outline
-                        : Icons.graphic_eq,
-                    color: HudColors.accent,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
             for (final req in controller.pendingApprovals)
               ApprovalCard(
@@ -164,7 +171,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   isSending: controller.isSending,
                   liveTranscript: controller.liveTranscript,
                   micButton: micButton,
+                  hudMode: controller.hudMode,
                   ringColor: controller.statusHudColor,
+                  micVolume: controller.liveVolume,
+                  onOpenNodeMap: () => _openNodeMap(controller),
                 ),
               )
             else ...[
@@ -184,10 +194,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: TextFocusView(
                     messages: controller.messages,
                     isSending: controller.isSending,
+                    hudMode: controller.hudMode,
                     ringColor: controller.statusHudColor,
                     mergeLink: controller.pendingMergeLink,
                     onTapMerge: () => SelfUpdateService.openMergeLink(
                         controller.pendingMergeLink!),
+                    onOpenNodeMap: () => _openNodeMap(controller),
                   ),
                 ),
               if (controller.isListening)

@@ -40,6 +40,7 @@ class JarvisRoot extends StatefulWidget {
 class _JarvisRootState extends State<JarvisRoot> {
   final _pageController = PageController();
   int _page = 0;
+  bool _booted = false;
   String _versionLabel = '';
 
   @override
@@ -60,89 +61,62 @@ class _JarvisRootState extends State<JarvisRoot> {
     super.dispose();
   }
 
+  void _togglePage() {
+    final target = _page == 0 ? 1 : 0;
+    _pageController.animateToPage(
+      target,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _showMoreMenu(BuildContext context) {
+    HudMoreMenuSheet.show(context, [
+      HudMoreMenuItem(
+        icon: _page == 0 ? Icons.hub_outlined : Icons.chat_bubble_outline,
+        label: _page == 0 ? 'Agent Dashboard' : 'Chat',
+        onTap: _togglePage,
+      ),
+      HudMoreMenuItem(
+        icon: Icons.record_voice_over,
+        label: 'Jarvis Voice',
+        onTap: () => VoicePickerSheet.show(context),
+      ),
+      HudMoreMenuItem(
+        icon: Icons.wb_sunny_outlined,
+        label: 'Morning Briefing',
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BriefingScreen())),
+      ),
+      HudMoreMenuItem(
+        icon: Icons.work_outline,
+        label: 'Job Matches',
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const JobMatchesScreen())),
+      ),
+      HudMoreMenuItem(
+        icon: Icons.settings_ethernet,
+        label: 'API Registry',
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ApiManagerScreen())),
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (!_booted) {
+      return BootSequenceView(
+        controller: context.read<JarvisController>(),
+        onComplete: () => setState(() => _booted = true),
+      );
+    }
+
+    final controller = context.watch<JarvisController>();
     return Scaffold(
-      appBar: AppBar(
-        title: Consumer<JarvisController>(
-          builder: (context, controller, _) {
-            final statusColor = controller.statusHudColor;
-            return Row(
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: statusColor,
-                    boxShadow: [
-                      BoxShadow(color: statusColor.withValues(alpha: 0.8), blurRadius: 8),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('J. MARK 2'),
-                    if (_versionLabel.isNotEmpty)
-                      Text(
-                        _versionLabel,
-                        style: HudTextStyles.label.copyWith(fontSize: 9, letterSpacing: 1.2),
-                      ),
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.record_voice_over, color: HudColors.accent),
-            tooltip: 'Jarvis voice',
-            onPressed: () => VoicePickerSheet.show(context),
-          ),
-          IconButton(
-            icon: const Icon(Icons.wb_sunny_outlined, color: HudColors.accent),
-            tooltip: 'Morning briefing',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const BriefingScreen()),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.work_outline, color: HudColors.accent),
-            tooltip: 'Job matches',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const JobMatchesScreen()),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_ethernet, color: HudColors.accent),
-            tooltip: 'API registry',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ApiManagerScreen()),
-            ),
-          ),
-          IconButton(
-            icon: Icon(
-              _page == 0 ? Icons.hub_outlined : Icons.chat_bubble_outline,
-              color: HudColors.accent,
-            ),
-            tooltip: _page == 0 ? 'Agent dashboard' : 'Chat',
-            onPressed: () {
-              final target = _page == 0 ? 1 : 0;
-              _pageController.animateToPage(
-                target,
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeOut,
-              );
-            },
-          ),
-        ],
+      appBar: HudAppBar(
+        title: 'J. MARK 2',
+        versionLabel: _versionLabel,
+        statusColor: controller.statusHudColor,
+        agentCount: controller.activeAgentCount,
+        onTitleTap: () => _showMoreMenu(context),
       ),
       body: PageView(
         controller: _pageController,

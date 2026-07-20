@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
 
+import '../models/hud_mode.dart';
 import '../theme/hud_theme.dart';
-import 'hud_listening_ring.dart';
+import 'hud_circle.dart';
 
-/// Fullscreen, text-free voice HUD: just the animated ring reacting to
-/// Jarvis listening/speaking, plus a live transcript hint and the mic.
+/// Fullscreen, text-free voice HUD: just the animated circle reacting to
+/// Jarvis listening/speaking, plus a live transcript hint and an optional
+/// press-to-talk mic as a fallback to always-listening mode.
 class VoiceModeView extends StatelessWidget {
   final bool isListening;
   final bool isSpeaking;
   final bool isSending;
   final String liveTranscript;
   final Widget micButton;
+  final HudMode hudMode;
   final Color ringColor;
+  final double micVolume;
+  final VoidCallback onOpenNodeMap;
 
   const VoiceModeView({
     super.key,
@@ -20,14 +25,17 @@ class VoiceModeView extends StatelessWidget {
     required this.isSending,
     required this.liveTranscript,
     required this.micButton,
+    required this.hudMode,
     required this.ringColor,
+    required this.micVolume,
+    required this.onOpenNodeMap,
   });
 
   String get _statusLabel {
     if (isListening) return 'LISTENING';
     if (isSpeaking) return 'SPEAKING';
     if (isSending) return 'THINKING';
-    return 'HOLD TO TALK';
+    return 'ALWAYS LISTENING';
   }
 
   @override
@@ -38,7 +46,15 @@ class VoiceModeView extends StatelessWidget {
       children: [
         Expanded(
           child: Center(
-            child: HudListeningRing(active: ringActive, size: 260, color: ringColor),
+            child: GestureDetector(
+              onLongPress: onOpenNodeMap,
+              child: HudCircle(
+                mode: hudMode,
+                size: 260,
+                color: ringColor,
+                volume: micVolume,
+              ),
+            ),
           ),
         ),
         Padding(

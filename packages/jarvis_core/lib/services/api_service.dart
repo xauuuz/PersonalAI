@@ -30,32 +30,56 @@ class ApiService {
 
   /// Pings the backend health endpoint. Returns true if it responds OK.
   Future<bool> checkHealth() async {
+    return (await checkHealthDetailed()) == null;
+  }
+
+  /// Same ping, but returns the actual failure reason instead of just a
+  /// bool - the boot sequence shows this verbatim if the connection hasn't
+  /// come up after 15 seconds, rather than a generic "something went wrong."
+  /// Returns null on success.
+  Future<String?> checkHealthDetailed() async {
     try {
       final res = await _client
           .get(Uri.parse('$baseUrl/health'))
           .timeout(const Duration(seconds: 6));
-      return res.statusCode >= 200 && res.statusCode < 300;
-    } catch (_) {
-      return false;
+      if (res.statusCode >= 200 && res.statusCode < 300) return null;
+      return 'Backend returned ${res.statusCode}';
+    } catch (e) {
+      return e.toString();
     }
   }
 
-  /// Sends a text command to Jarvis and returns the reply text.
+  /// Sends a text command to Jarvis and returns the reply text. Retries up
+  /// to 3 times with a 2s delay before giving up - the n8n webhook is a
+  /// single VPS hop away, so a transient network blip or cold-start delay
+  /// shouldn't surface as a user-facing error on the first hiccup.
   Future<String> sendCommand(String message) async {
-    final res = await _client
-        .post(
-          Uri.parse('$baseUrl/jarvis-chat'),
-          headers: const {'Content-Type': 'application/json'},
-          body: jsonEncode({'message': message}),
-        )
-        .timeout(const Duration(seconds: 30));
+    const maxAttempts = 3;
+    Object? lastError;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        final res = await _client
+            .post(
+              Uri.parse('$baseUrl/jarvis-chat'),
+              headers: const {'Content-Type': 'application/json'},
+              body: jsonEncode({'message': message}),
+            )
+            .timeout(const Duration(seconds: 30));
 
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ApiException('Backend returned ${res.statusCode}: ${res.body}');
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          throw ApiException('Backend returned ${res.statusCode}: ${res.body}');
+        }
+
+        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+        return (decoded['message'] ?? '').toString();
+      } catch (e) {
+        lastError = e;
+        if (attempt < maxAttempts) {
+          await Future.delayed(const Duration(seconds: 2));
+        }
+      }
     }
-
-    final decoded = jsonDecode(res.body) as Map<String, dynamic>;
-    return (decoded['message'] ?? '').toString();
+    throw lastError is Exception ? lastError : ApiException(lastError.toString());
   }
 
   /// Fetches active n8n workflows for the agent dashboard.

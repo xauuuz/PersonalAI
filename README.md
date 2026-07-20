@@ -160,6 +160,48 @@ only "Approve" actually calls `/command`. Tune the keyword lists in
 classification server-side and have the backend hold the action until the
 app POSTs an approval.
 
+## HUD interface
+
+"The circle is Jarvis" — `HudCircle` (`packages/jarvis_core/lib/widgets/hud_circle.dart`)
+is the one animated element everything else revolves around, driven by a
+`HudMode` (idle/working/listening/speaking/error) that's separate from the
+blue/yellow/red/green status color:
+
+- **Idle**: two rings ticking in opposite directions, slow breathing glow.
+- **Working**: faster spin, more arc segments, denser orbital dots -
+  triggers on any in-flight task (chat dispatch, network scan, briefing
+  fetch), not just "thinking."
+- **Listening**: the circle expands and its waveform bars react to your
+  actual mic input level in real time (`VoiceService.startListening`'s
+  `onSoundLevelChange`).
+- **Speaking**: a waveform radiates outward on a simulated rhythm -
+  `flutter_tts` exposes no real amplitude callback, so this isn't real
+  audio, same honest-simulation approach as the word-by-word reply reveal.
+- **Error**: slow red warning pulse, sticks until the next successful
+  action clears it.
+
+Long-press the circle to open the **HUD Node Map** (`hud_node_map.dart`):
+JARVIS CORE at the center, DeepSeek/Claude API/n8n on the inner ring, the
+API registry on the middle ring, active n8n workflows on the outer ring.
+Pan/zoom/rotate with a custom `ScaleGestureRecognizer` transform
+(`InteractiveViewer` doesn't support rotation), tap a node for a status
+sheet — API nodes get a working "test connection" button.
+
+At launch, `BootSequenceView` types out five intro lines 400ms apart, then
+waits for the real health check — it only shows actual error text after a
+full 15 seconds of no connection, and always hands off into the app either
+way rather than hard-gating on a successful connection.
+
+The top bar (`HudAppBar`) is deliberately minimal: title (tap it for the
+"more" menu) on the left, connection dot + agent count + a live clock on
+the right. Everything the old app bar icons did — voice picker, morning
+briefing, job matches, API registry, the chat/dashboard toggle, plus
+Android's update-checker and version history — lives in
+`HudMoreMenuSheet`, a bottom sheet, instead.
+
+Haptics: a light tap when listening starts, a medium pulse on every Jarvis
+reply, a heavy pulse on errors and new approval requests.
+
 ## Voice input / output
 
 - **Speech-to-text**: `speech_to_text` — solid on Android; Windows support
@@ -179,9 +221,10 @@ app POSTs an approval.
     later grants it from system settings, pressing the mic retries
     initialization automatically (`VoiceService.retryInit`).
 - **Text-to-speech**: `flutter_tts` — spoken replies on both platforms.
-  Tap the speaker icon in the app bar to open the voice picker: it lists
-  whatever voices the device's TTS engine exposes and lets you preview and
-  pick one. There's no bundled "movie JARVIS" voice — on-device TTS engines
+  Tap the title (top bar) → "Jarvis Voice" to open the voice picker: it
+  lists whatever voices the device's TTS engine exposes and lets you
+  preview and pick one. There's no bundled "movie JARVIS" voice — on-device
+  TTS engines
   don't ship one — so the app auto-suggests an en-GB voice as the closest
   free approximation. For an actual JARVIS-like synthetic voice, the real
   option is a hosted neural TTS with voice design/cloning (e.g. ElevenLabs);

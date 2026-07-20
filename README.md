@@ -87,6 +87,17 @@ It now talks to **"Jarvis Main Chat"**, an n8n workflow (id
   open web. Say the word if you want to wire up a real search API later
   (Tavily/SerpAPI/Bing all need their own key).
 
+**Vector memory** (recalling/storing conversation context across turns) is
+built but not yet wired into this workflow — see
+`n8n/jarvis-vector-memory.workflow.json` and `n8n/memories_table.sql`.
+Import/run those, then add the `/jarvis-memory/recall` and
+`/jarvis-memory/store` calls into "Jarvis Main Chat" per that workflow's
+Setup Notes sticky note. (PR #24's `AGENT_LOG.md` entry documented this
+plan back when it was first attempted, but the n8n workflows it described
+were never actually built — and it assumed a "DeepSeek embeddings API"
+that doesn't exist; this build uses OpenAI's `text-embedding-3-small`
+instead.)
+
 It's a single-hop design (at most one tool call per user turn, chosen
 deliberately for reliability over a full agent loop — same reasoning as
 the self-update pipeline's single-file-per-request constraint). If a

@@ -1,0 +1,167 @@
+{
+  "name": "Jarvis Vector Memory",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Setup (do this after import)\n1. Run n8n/memories_table.sql once in the Supabase SQL editor.\n2. On **Embed Content** and **Embed Query**: select an OpenAI Header Auth credential (Authorization: Bearer sk-...). DeepSeek does NOT have an embeddings endpoint - verified against api-docs.deepseek.com, which only documents chat/completions. PR #24's original plan assumed a \"DeepSeek embeddings API\" that doesn't exist; this workflow uses OpenAI's text-embedding-3-small (1536-dim) instead, matching the vector size that plan already assumed. If you'd rather use Cohere/Voyage/a local model, swap the URL + body shape in those two nodes and adjust memories_table.sql's vector(1536) to match.\n3. On **Insert Memory** and **Search Memories**: replace `YOUR-PROJECT` with your real Supabase project ref, and select your existing Supabase Header Auth credential (the one already staged in the API registry).\n4. Activate this workflow (toggle, top right).\n5. Wire it into \"Jarvis Main Chat\" (workflow id TBanBbEw1TtLLoc8) yourself - I don't have write access to edit that workflow directly:\n   - Before the DeepSeek chat call: add an HTTP Request node calling POST /jarvis-memory/recall with {query: <user's message>}, inject the returned `results` into the system prompt as \"Relevant past context: ...\"\n   - After the reply: two HTTP Request nodes calling POST /jarvis-memory/store, one with the user's message (role: user), one with Jarvis's reply (role: assistant).",
+        "height": 400,
+        "width": 460
+      },
+      "id": "memory-setup-note",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-360, -80]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "jarvis-memory/store",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "store-webhook",
+      "name": "Store Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-140, 40],
+      "webhookId": "jarvis-memory-store"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/embeddings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Content-Type", "value": "application/json" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'text-embedding-3-small', input: $json.body.content }) }}",
+        "options": {}
+      },
+      "id": "embed-content",
+      "name": "Embed Content",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [80, 40]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-PROJECT.supabase.co/rest/v1/memories",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "Prefer", "value": "return=minimal" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: $('Store Webhook').item.json.body.content, role: $('Store Webhook').item.json.body.role, embedding: $json.data[0].embedding }) }}",
+        "options": {}
+      },
+      "id": "insert-memory",
+      "name": "Insert Memory",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [300, 40]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: true } }}",
+        "options": {}
+      },
+      "id": "respond-store",
+      "name": "Respond Store",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [520, 40]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "jarvis-memory/recall",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "recall-webhook",
+      "name": "Recall Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-140, 320],
+      "webhookId": "jarvis-memory-recall"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/embeddings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Content-Type", "value": "application/json" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'text-embedding-3-small', input: $json.body.query }) }}",
+        "options": {}
+      },
+      "id": "embed-query",
+      "name": "Embed Query",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [80, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-PROJECT.supabase.co/rest/v1/rpc/match_memories",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Content-Type", "value": "application/json" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query_embedding: $json.data[0].embedding, match_count: $('Recall Webhook').item.json.body.limit || 5 }) }}",
+        "options": {}
+      },
+      "id": "search-memories",
+      "name": "Search Memories",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [300, 320]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { results: $input.all().map((i) => i.json) } }}",
+        "options": {}
+      },
+      "id": "respond-recall",
+      "name": "Respond Recall",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [520, 320]
+    }
+  ],
+  "connections": {
+    "Store Webhook": { "main": [[{ "node": "Embed Content", "type": "main", "index": 0 }]] },
+    "Embed Content": { "main": [[{ "node": "Insert Memory", "type": "main", "index": 0 }]] },
+    "Insert Memory": { "main": [[{ "node": "Respond Store", "type": "main", "index": 0 }]] },
+    "Recall Webhook": { "main": [[{ "node": "Embed Query", "type": "main", "index": 0 }]] },
+    "Embed Query": { "main": [[{ "node": "Search Memories", "type": "main", "index": 0 }]] },
+    "Search Memories": { "main": [[{ "node": "Respond Recall", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}

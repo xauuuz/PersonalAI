@@ -14,6 +14,21 @@ add an entry here in the same pass.**
 
 ### Added
 
+- **Vector memory workflows, actually built this time**
+  (`n8n/jarvis-vector-memory.workflow.json`, `n8n/memories_table.sql` -
+  import/run manually, see the workflow's Setup Notes). PR #24 documented
+  this plan in `AGENT_LOG.md` but the n8n workflows were never actually
+  created - both `/jarvis-memory/store` and `/jarvis-memory/recall`
+  404'd when tested directly. That plan also assumed a "DeepSeek
+  embeddings API", which doesn't exist (verified against
+  api-docs.deepseek.com - DeepSeek only documents chat/completions); this
+  build uses OpenAI's `text-embedding-3-small` (1536-dim) instead, the
+  same vector size the original plan already assumed. Similarity search
+  uses a Postgres `match_memories` RPC function against pgvector, since
+  plain PostgREST can't express the `<=>` cosine-distance operator.
+  Still needs manual wiring into "Jarvis Main Chat" (workflow id
+  `TBanBbEw1TtLLoc8`) - instructions are in the sticky note, since I don't
+  have write access to edit that workflow directly.
 - **Local network intelligence layer**: "scan my network" sweeps the
   current WiFi /24 for live hosts and fingerprints each against a fixed set
   of smart-home protocol ports (Hue, Kasa, Chromecast, Samsung Tizen, LG

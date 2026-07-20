@@ -98,7 +98,7 @@ class VoiceService {
   /// Strips characters that read badly aloud (markdown emphasis, bullets,
   /// arrows) before handing text to the TTS engine — Jarvis's replies are
   /// plain chat text but can carry markdown-ish formatting.
-  String _sanitizeForSpeech(String text) {
+  String sanitizeForTTS(String text) {
     return text
         .replaceAll(RegExp(r'\s*[─→←↑↓↔↕➡⬅⬆⬇]\s*'), ' ')
         .replaceAll('*', '')
@@ -109,7 +109,7 @@ class VoiceService {
   }
 
   Future<void> speak(String text) async {
-    final sanitized = _sanitizeForSpeech(text);
+    final sanitized = sanitizeForTTS(text);
     if (sanitized.isEmpty) return;
     await _tts.stop();
     await _tts.speak(sanitized);

@@ -88,3 +88,9 @@ The key point: this agent should be able to answer ANY question about the repo w
 - File: lib/services/github_agent_service.dart
 - Summary: Add GitHubAgentService to route repo queries to /jarvis-github webhook
 - Changelog: - **GitHub Agent** — new `GitHubAgentService` that routes natural language queries about the xauuuz/PersonalAI repo to a dedicated n8n webhook (`/jarvis-github`) with unrestricted GitHub API access and DeepSeek-powered answers. Detects GitHub-related intents client-side via `looksLikeGitHubQuery()` and returns structured responses in chat.
+
+## 2026-07-20T08:40:07.493Z
+- Request: Add a sanitizeForTTS() method to VoiceService that strips punctuation characters (dashes -, arrows →, asterisks *, underscores _, bullets •) before speaking, and wire it into the speak() method so TTS doesn't read punctuation aloud. The method should be called at the start of speak() before passing text to flutterTts.speak().
+- File: lib/services/voice_service.dart
+- Summary: Add sanitizeForTTS() method to VoiceService and wire it into speak()
+- Changelog: - Added `sanitizeForTTS()` method to `VoiceService` that strips punctuation (dashes, arrows, asterisks, underscores, bullets) before speaking, and wired it into `speak()` so TTS doesn't read punctuation aloud.

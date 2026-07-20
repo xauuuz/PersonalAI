@@ -14,6 +14,27 @@ add an entry here in the same pass.**
 
 ### Added
 
+- **Renamed to "J. Mark 1"** — app label (AndroidManifest, MaterialApp
+  title, app bar) and version now shown next to it in the app bar.
+- **Text chat now defaults to a focus view**: HUD ring + only the latest
+  exchange, Jarvis's reply revealed word-by-word (simulated - the backend
+  doesn't stream tokens, so this is a client-side timed reveal) instead of
+  a full scrolling transcript. History toggle button switches back to the
+  classic full-conversation list.
+- **Voice mode is now hands-free by default**: entering it starts
+  listening immediately, and after each reply is spoken it automatically
+  starts listening again — no mic press required to keep a conversation
+  going. The mic button still works as a manual override (tap to end a
+  turn early). Also fixed: an empty/no-speech result no longer strands the
+  session — it silently re-arms listening instead of requiring a manual
+  restart.
+- **Status color system**: the HUD ring and app-bar dot now reflect
+  Jarvis's actual state — blue idle, yellow while busy (sending, listening,
+  speaking, or running a tool), red after an error (stays red until the
+  next successful action, not just a flash), green when a self-update
+  merge is waiting on you.
+- **Tap-to-merge now takes over the center of the ring** in focus view
+  (green) instead of being a small chip buried in the chat transcript.
 - **Jarvis Coding Agent**: a standing Claude Code GitHub Action
   (`.github/workflows/jarvis-agent.yml`) that works GitHub issues labeled
   `jarvis-task` end-to-end — no per-step approval needed — and opens a PR

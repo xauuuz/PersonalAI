@@ -17,6 +17,14 @@ import '../services/push_notification_service.dart';
 import '../services/self_update_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
+import '../theme/hud_theme.dart';
+
+/// Jarvis's current overall status, driving the HUD ring / status dot
+/// color: blue when idle, yellow while actively doing something, red when
+/// the last action failed and hasn't been superseded by a success yet.
+/// A pending self-update merge is its own, higher-priority state (green -
+/// something needs YOUR action, not Jarvis's).
+enum AppStatus { normal, busy, error, actionNeeded }
 
 class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   final ApiService _api;
@@ -67,6 +75,44 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   // Loading indicator for tool calls (e.g., reading files, fetching URLs, calling tools)
   bool _isToolRunning = false;
   bool get isToolRunning => _isToolRunning;
+
+  // Sticks until the next successful action clears it (a health check
+  // recovering, or a dispatch completing without throwing) - not a
+  // transient "flash red for a second" thing.
+  bool _hasError = false;
+
+  /// The merge link from the most recent Jarvis message, if any and if it
+  /// hasn't been merged yet (tapping it clears history/moves on naturally
+  /// once the reply changes) - drives the green "action needed" state.
+  String? get pendingMergeLink {
+    for (final m in messages.reversed) {
+      if (m.sender != MessageSender.jarvis) continue;
+      return SelfUpdateService.findMergeLink(m.text);
+    }
+    return null;
+  }
+
+  AppStatus get status {
+    if (pendingMergeLink != null) return AppStatus.actionNeeded;
+    if (_hasError) return AppStatus.error;
+    if (isSending || isListening || isSpeaking || briefingLoading || _isToolRunning) {
+      return AppStatus.busy;
+    }
+    return AppStatus.normal;
+  }
+
+  Color get statusHudColor {
+    switch (status) {
+      case AppStatus.actionNeeded:
+        return HudColors.success;
+      case AppStatus.error:
+        return HudColors.danger;
+      case AppStatus.busy:
+        return HudColors.warning;
+      case AppStatus.normal:
+        return HudColors.accentBright;
+    }
+  }
 
   // "What's my day?" briefing requests. requestedBriefing is transient -
   // whoever consumes it (HomeScreen, to push BriefingScreen) must call
@@ -121,6 +167,13 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     _voice.onSpeechComplete = () {
       isSpeaking = false;
       notifyListeners();
+      // Hands-free loop: once Jarvis finishes speaking a reply, start
+      // listening again on its own rather than waiting for another mic
+      // press - only while still in voice-only mode, and not if a new
+      // send is already in flight (e.g. rapid back-to-back turns).
+      if (voiceOnlyMode && !isSending) {
+        unawaited(startListening());
+      }
     };
 
     await _voice.init();
@@ -205,10 +258,26 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   void toggleVoiceOnlyMode() {
     voiceOnlyMode = !voiceOnlyMode;
     notifyListeners();
+    if (voiceOnlyMode) {
+      // Entering voice mode starts listening immediately - hands-free by
+      // default. The mic button still works too (e.g. to end a turn early
+      // instead of waiting out the silence timeout).
+      unawaited(startListening());
+    } else if (isListening) {
+      unawaited(_voice.stopListening());
+      isListening = false;
+      liveTranscript = '';
+      notifyListeners();
+    }
   }
 
   Future<void> _refreshHealth() async {
     serverOnline = await _api.checkHealth();
+    if (!serverOnline) {
+      _hasError = true;
+    } else if (_hasError) {
+      _hasError = false;
+    }
     notifyListeners();
   }
 
@@ -333,6 +402,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final reply = await _api.sendCommand(text);
       _addMessage(reply, MessageSender.jarvis);
+      _hasError = false;
       unawaited(_voice.speak(reply));
       if (!_isForeground) {
         unawaited(_notifications.notify(title: 'Jarvis', body: reply));
@@ -340,6 +410,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     } catch (e) {
       final err = 'Error reaching Jarvis: $e';
       _addMessage(err, MessageSender.jarvis);
+      _hasError = true;
     } finally {
       isSending = false;
       _isToolRunning = false;
@@ -367,6 +438,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> startListening() async {
+    if (isListening) return; // already going - don't double-start
     if (!voiceReady) {
       // Permission may have been denied at boot and granted later from
       // system settings — give it one more shot instead of staying dead
@@ -387,19 +459,35 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
       onResult: (text, isFinal) {
         liveTranscript = text;
         notifyListeners();
+        // speech_to_text ends a listen session on its own after a pause in
+        // speech (or the hard time cap) and marks that last result final -
+        // that's what makes hands-free work: no mic press required to end
+        // a turn, only to start over early if wanted.
+        if (isFinal) unawaited(_onListenFinished());
       },
     );
   }
 
-  Future<void> stopListening() async {
-    await _voice.stopListening();
+  /// Ends the current listen session, submits whatever was said (or, in
+  /// voice-only mode, just re-arms listening if nothing was captured -
+  /// e.g. a false trigger from background noise - instead of going silent
+  /// until the user manually presses the mic).
+  Future<void> _onListenFinished() async {
+    if (!isListening) return; // guards the manual-stop + auto-final double-fire
     isListening = false;
     final text = liveTranscript;
     liveTranscript = '';
     notifyListeners();
     if (text.trim().isNotEmpty) {
       await submitMessage(text);
+    } else if (voiceOnlyMode) {
+      unawaited(startListening());
     }
+  }
+
+  Future<void> stopListening() async {
+    await _voice.stopListening();
+    await _onListenFinished();
   }
 
   @override

@@ -11,6 +11,7 @@ class VoiceModeView extends StatelessWidget {
   final bool isSending;
   final String liveTranscript;
   final Widget micButton;
+  final Color ringColor;
 
   const VoiceModeView({
     super.key,
@@ -19,6 +20,7 @@ class VoiceModeView extends StatelessWidget {
     required this.isSending,
     required this.liveTranscript,
     required this.micButton,
+    required this.ringColor,
   });
 
   String get _statusLabel {
@@ -36,7 +38,7 @@ class VoiceModeView extends StatelessWidget {
       children: [
         Expanded(
           child: Center(
-            child: HudListeningRing(active: ringActive, size: 260),
+            child: HudListeningRing(active: ringActive, size: 260, color: ringColor),
           ),
         ),
         Padding(

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import 'screens/agent_dashboard_screen.dart';
@@ -25,7 +28,7 @@ class JarvisApp extends StatelessWidget {
     return ChangeNotifierProvider(
       create: (_) => JarvisController()..init(),
       child: MaterialApp(
-        title: 'JARVIS',
+        title: 'J. Mark 1',
         debugShowCheckedModeBanner: false,
         theme: buildHudTheme(),
         home: const JarvisRoot(),
@@ -46,6 +49,19 @@ class _JarvisRootState extends State<JarvisRoot> {
   final _updateService = UpdateService();
   int _page = 0;
   bool _checkingUpdate = false;
+  String _versionLabel = '';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadVersionLabel());
+  }
+
+  Future<void> _loadVersionLabel() async {
+    final info = await PackageInfo.fromPlatform();
+    if (!mounted) return;
+    setState(() => _versionLabel = 'v${info.version}');
+  }
 
   @override
   void dispose() {
@@ -133,22 +149,38 @@ class _JarvisRootState extends State<JarvisRoot> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          children: [
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: HudColors.accent,
-                boxShadow: [
-                  BoxShadow(color: HudColors.accent.withValues(alpha: 0.8), blurRadius: 8),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Text('JARVIS'),
-          ],
+        title: Consumer<JarvisController>(
+          builder: (context, controller, _) {
+            final statusColor = controller.statusHudColor;
+            return Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: statusColor,
+                    boxShadow: [
+                      BoxShadow(color: statusColor.withValues(alpha: 0.8), blurRadius: 8),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('J. MARK 1'),
+                    if (_versionLabel.isNotEmpty)
+                      Text(
+                        _versionLabel,
+                        style: HudTextStyles.label.copyWith(fontSize: 9, letterSpacing: 1.2),
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
         ),
         actions: [
           GestureDetector(

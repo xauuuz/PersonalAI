@@ -5,11 +5,20 @@ import 'package:flutter/material.dart';
 import '../theme/hud_theme.dart';
 
 /// Central circular HUD element that animates when Jarvis is listening.
+/// [color] carries Jarvis's current status (blue idle, yellow busy, red
+/// error, green action-needed) - defaults to the standard accent so
+/// existing callers that don't care about status still work unchanged.
 class HudListeningRing extends StatefulWidget {
   final bool active;
   final double size;
+  final Color? color;
 
-  const HudListeningRing({super.key, required this.active, this.size = 220});
+  const HudListeningRing({
+    super.key,
+    required this.active,
+    this.size = 220,
+    this.color,
+  });
 
   @override
   State<HudListeningRing> createState() => _HudListeningRingState();
@@ -40,6 +49,7 @@ class _HudListeningRingState extends State<HudListeningRing>
             painter: _HudRingPainter(
               progress: _controller.value,
               active: widget.active,
+              color: widget.color,
             ),
           );
         },
@@ -51,14 +61,16 @@ class _HudListeningRingState extends State<HudListeningRing>
 class _HudRingPainter extends CustomPainter {
   final double progress;
   final bool active;
+  final Color? colorOverride;
 
-  _HudRingPainter({required this.progress, required this.active});
+  _HudRingPainter({required this.progress, required this.active, Color? color})
+      : colorOverride = color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     final radius = size.width / 2;
-    final color = active ? HudColors.accentBright : HudColors.accentDim;
+    final color = colorOverride ?? (active ? HudColors.accentBright : HudColors.accentDim);
     final baseOpacity = active ? 0.9 : 0.35;
 
     // Outer glow ring
@@ -120,5 +132,7 @@ class _HudRingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _HudRingPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.active != active;
+      oldDelegate.progress != progress ||
+      oldDelegate.active != active ||
+      oldDelegate.colorOverride != colorOverride;
 }

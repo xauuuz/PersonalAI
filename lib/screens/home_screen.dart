@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/self_update_service.dart';
 import '../state/jarvis_controller.dart';
 import '../theme/hud_theme.dart';
 import '../widgets/approval_card.dart';
 import '../widgets/chat_bubble.dart';
-import '../widgets/hud_listening_ring.dart';
 import '../widgets/hud_status_bar.dart';
 import '../widgets/mic_button.dart';
+import '../widgets/text_focus_view.dart';
 import '../widgets/voice_mode_view.dart';
 import 'briefing_screen.dart';
 import 'job_matches_screen.dart';
@@ -22,6 +23,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
+  bool _showFullConversation = false;
 
   @override
   void dispose() {
@@ -101,6 +103,20 @@ class _HomeScreenState extends State<HomeScreen> {
                     lastAction: controller.lastAction,
                   ),
                 ),
+                if (!controller.voiceOnlyMode)
+                  IconButton(
+                    tooltip: _showFullConversation
+                        ? 'Show focus view'
+                        : 'Show full conversation',
+                    onPressed: () => setState(
+                        () => _showFullConversation = !_showFullConversation),
+                    icon: Icon(
+                      _showFullConversation
+                          ? Icons.blur_circular
+                          : Icons.history,
+                      color: HudColors.accent,
+                    ),
+                  ),
                 IconButton(
                   tooltip: controller.voiceOnlyMode
                       ? 'Switch to chat mode'
@@ -148,16 +164,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   isSending: controller.isSending,
                   liveTranscript: controller.liveTranscript,
                   micButton: micButton,
+                  ringColor: controller.statusHudColor,
                 ),
               )
             else ...[
-              if (controller.messages.isEmpty && !controller.isListening)
-                const Expanded(
-                  child: Center(
-                    child: HudListeningRing(active: false, size: 200),
-                  ),
-                )
-              else
+              if (_showFullConversation)
                 Expanded(
                   child: ListView.builder(
                     controller: _scrollController,
@@ -166,6 +177,17 @@ class _HomeScreenState extends State<HomeScreen> {
                     itemCount: controller.messages.length,
                     itemBuilder: (context, index) =>
                         ChatBubble(message: controller.messages[index]),
+                  ),
+                )
+              else
+                Expanded(
+                  child: TextFocusView(
+                    messages: controller.messages,
+                    isSending: controller.isSending,
+                    ringColor: controller.statusHudColor,
+                    mergeLink: controller.pendingMergeLink,
+                    onTapMerge: () => SelfUpdateService.openMergeLink(
+                        controller.pendingMergeLink!),
                   ),
                 ),
               if (controller.isListening)

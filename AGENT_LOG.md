@@ -106,3 +106,9 @@ The Tavily API key is: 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
 - File: lib/services/search_intent_service.dart
 - Summary: Add SearchIntentService for client-side web search intent detection
 - Changelog: - **Web Search tool**: Added `SearchIntentService` (client-side intent detection for "search for X" / "look up Y" patterns) and a `search_web` Tavily tool in the n8n workflow (API key stored as credential).
+
+## 2026-07-20T16:25:14.990Z
+- Request: Add deduplication to the web search results displayed in chat. When Tavily returns multiple results with the same title (or same URL domain path), collapse them into a single entry with a note like "Also listed on [other sources]". This should be done in the chat response display logic — either in the n8n workflow's system prompt (instructing DeepSeek to deduplicate before replying) or in a client-side utility. The simplest approach: add a `deduplicateSearchResults` function in a new file `lib/utils/search_dedup.dart` that takes a list of search results, groups by normalized title (lowercase, trimmed), and returns a deduplicated list with a `sources` field listing all unique source domains. Then wire it into the chat response rendering so the user sees one entry per unique property/result instead of the same thing repeated from multiple sites.
+- File: lib/utils/search_dedup.dart
+- Summary: Add search result deduplication utility to collapse duplicate titles into single entries with source domains
+- Changelog: - **Search deduplication**: new `deduplicateSearchResults` utility in `lib/utils/search_dedup.dart` groups search results by normalized title, keeping the first occurrence and adding a `sources` list of unique domains for duplicates.

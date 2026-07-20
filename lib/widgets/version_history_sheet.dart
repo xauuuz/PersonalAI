@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:jarvis_core/jarvis_core.dart';
 
 import '../services/update_service.dart';
-import '../theme/hud_theme.dart';
 
 /// Version history / rollback view. Lets the user reinstall a past
 /// release, with an honest caveat: Android refuses to install an APK with

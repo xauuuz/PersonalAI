@@ -1,19 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:jarvis_core/jarvis_core.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
-import 'screens/agent_dashboard_screen.dart';
-import 'screens/api_manager_screen.dart';
-import 'screens/briefing_screen.dart';
-import 'screens/home_screen.dart';
-import 'screens/job_matches_screen.dart';
+import 'services/push_notification_service.dart';
 import 'services/update_service.dart';
-import 'state/jarvis_controller.dart';
-import 'theme/hud_theme.dart';
 import 'widgets/version_history_sheet.dart';
-import 'widgets/voice_picker_sheet.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,7 +20,17 @@ class JarvisApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
-      create: (_) => JarvisController()..init(),
+      create: (_) {
+        // Push notifications need their own NotificationService instance
+        // handed in explicitly so the one JarvisController posts local
+        // notifications through is the SAME one FCM messages notify
+        // through, not two independent instances.
+        final notifications = NotificationService();
+        return JarvisController(
+          notifications: notifications,
+          push: FirebasePushNotificationService(notifications),
+        )..init();
+      },
       child: MaterialApp(
         title: 'J. Mark 1',
         debugShowCheckedModeBanner: false,

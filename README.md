@@ -8,21 +8,56 @@ Spotify hand-off, and an n8n agent dashboard.
 
 ## Project layout
 
+Two app shells, one shared codebase — "J. Mark 1" (Android) and "J. Mark 2"
+(Windows) are the same app talking to the same n8n backend, differing only
+in platform-specific plumbing:
+
 ```
-lib/
-  models/          ChatMessage, AgentWorkflow, ApprovalRequest
-  services/        ApiService, StorageService, VoiceService,
-                    NotificationService, ApprovalService, MusicService,
-                    UpdateService, SelfUpdateService
-  state/           JarvisController (ChangeNotifier — single source of truth)
-  theme/           HUD color tokens, text styles, glow decorations
-  widgets/         HudStatusBar, ChatBubble, MicButton, HudListeningRing,
-                    ApprovalCard, VoiceModeView, VoicePickerSheet
-  screens/         HomeScreen (chat), AgentDashboardScreen (n8n workflows)
-  main.dart        App entry, PageView swipe navigation, update checker
-android/           Flutter Android platform project
-windows/           Flutter Windows desktop platform project
+packages/jarvis_core/    Shared code both app shells depend on (path dep)
+  lib/
+    models/          ChatMessage, AgentWorkflow, ApprovalRequest, ...
+    services/        ApiService, StorageService, VoiceService,
+                      NotificationService, ApprovalService, MusicService,
+                      SelfUpdateService, PushNotificationHandler (interface)
+    state/           JarvisController (ChangeNotifier — single source of truth)
+    theme/           HUD color tokens, text styles, glow decorations
+    widgets/         HudStatusBar, ChatBubble, MicButton, HudListeningRing,
+                      TextFocusView, ApprovalCard, VoiceModeView, ...
+    screens/         HomeScreen (chat), AgentDashboardScreen (n8n workflows)
+    jarvis_core.dart Barrel export - app shells import this one file
+
+lib/                      Android app shell ("J. Mark 1")
+  main.dart               Entry point, wires FirebasePushNotificationService
+  services/
+    push_notification_service.dart   Firebase FCM (Android-only, see below)
+    update_service.dart              APK release checking/self-install
+  widgets/version_history_sheet.dart Android-only rollback UI
+android/                  Flutter Android platform project
+
+windows_app/               Windows app shell ("J. Mark 2")
+  lib/main.dart            Entry point - no push param, gets the no-op
+                            PushNotificationHandler default
+  windows/                 Flutter Windows platform project
 ```
+
+**Why the split:** Firebase's Windows C++ SDK doesn't link against this
+toolchain's MSVC STL (long-standing, unresolved upstream issue - see
+[flutterfire#11212](https://github.com/firebase/flutterfire/issues/11212)),
+so `firebase_core`/`firebase_messaging` can never be a dependency of
+anything the Windows build also depends on. `jarvis_core` has zero Firebase
+dependency by construction; only the Android app shell (`lib/`) adds it.
+`JarvisController` takes an optional `PushNotificationHandler` — the
+Android shell injects a real Firebase-backed one, Windows gets a no-op.
+
+**Building Windows locally:** `flutter_local_notifications`'s Windows
+plugin needs the "C++ ATL for latest v143 build tools" component in your
+Visual Studio Build Tools (Visual Studio Installer → Modify → Individual
+components). Also needed, for an unrelated CMake version issue in
+Firebase's bundled build files upstream (moot for `windows_app` since it
+has no Firebase, but relevant if you ever build the *old* root-level
+`windows/` project): set
+`CMAKE_POLICY_VERSION_MINIMUM=3.5` in the environment before
+`flutter build windows --release`.
 
 ## Main chat backend
 

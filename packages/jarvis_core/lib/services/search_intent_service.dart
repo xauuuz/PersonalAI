@@ -1,4 +1,4 @@
-import 'package:jarvis/services/briefing_intent_service.dart';
+import 'briefing_intent_service.dart';
 
 /// Detects user intents related to web search queries.
 ///

@@ -1,0 +1,53 @@
+name: jarvis_core
+description: >
+  Shared Jarvis app code (models, services, state, theme, screens, widgets)
+  used by both the Android app shell (lib/, with Firebase push) and the
+  Windows app shell (windows_app/, without Firebase - see the Firebase
+  Windows build note in the repo README). Deliberately has no dependency on
+  firebase_core/firebase_messaging so it can be depended on by a Windows
+  build without pulling in Firebase's Windows linking problems.
+publish_to: 'none'
+
+version: 1.0.0
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # Networking
+  http: ^1.2.2
+  url_launcher: ^6.3.1
+
+  # Voice input / output
+  speech_to_text: ^7.0.0
+  flutter_tts: ^4.2.0
+  permission_handler: ^11.3.1
+
+  # Local persistence
+  shared_preferences: ^2.3.3
+  path_provider: ^2.1.4
+
+  # Notifications (local only - remote push stays app-shell level, see
+  # push_notification_handler.dart)
+  flutter_local_notifications: ^19.0.0
+  timezone: ^0.10.1
+
+  package_info_plus: ^8.0.0
+
+  # State management / utils
+  provider: ^6.1.2
+  intl: ^0.19.0
+  uuid: ^4.5.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

@@ -31,41 +31,29 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
+  # Shared app code (models, services, state, theme, screens, widgets) - see
+  # packages/jarvis_core. Deliberately has no Firebase dependency, so it can
+  # also be used by the Windows app shell (windows_app/) without pulling in
+  # Firebase's broken Windows C++ SDK linking (see README).
+  jarvis_core:
+    path: packages/jarvis_core
 
-  # Networking
-  http: ^1.2.2
-  url_launcher: ^6.3.1
-
-  # Voice input / output
-  speech_to_text: ^7.0.0
-  flutter_tts: ^4.2.0
-  permission_handler: ^11.3.1
-
-  # Local persistence
-  shared_preferences: ^2.3.3
   path_provider: ^2.1.4
 
   # Self-update: download + install newer APKs, read running app version
   open_filex: ^4.7.0
   package_info_plus: ^8.0.0
 
-  # Notifications
-  flutter_local_notifications: ^19.0.0
-  timezone: ^0.10.1
-
   # Remote push (Android only - see README's "Notifications" section for
   # why Windows is excluded: Firebase's prebuilt Windows C++ SDK doesn't
-  # link against this toolchain's MSVC STL)
+  # link against this toolchain's MSVC STL). This is *why* push notification
+  # code and its dependencies had to be split out of jarvis_core rather than
+  # shared directly.
   firebase_core: ^3.8.0
   firebase_messaging: ^15.1.6
 
-  # State management / utils
+  http: ^1.2.2
   provider: ^6.1.2
-  intl: ^0.19.0
-  uuid: ^4.5.1
 
 dev_dependencies:
   flutter_test:

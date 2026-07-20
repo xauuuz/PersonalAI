@@ -3,12 +3,14 @@ import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:jarvis_core/jarvis_core.dart';
 
-import 'notification_service.dart';
-
-/// Remote push via Firebase Cloud Messaging - Android only (see README's
-/// "Notifications" section for why Windows is excluded). Everything here
-/// no-ops safely if Firebase isn't configured yet (no
+/// Remote push via Firebase Cloud Messaging - Android only. This is why
+/// push notifications live in the Android app shell rather than
+/// jarvis_core: Firebase's Windows C++ SDK doesn't link against the
+/// Windows build's MSVC toolchain, so anything Firebase-touching has to
+/// stay out of the code both app shells share. Everything here no-ops
+/// safely if Firebase isn't configured yet (no
 /// android/app/google-services.json), so the app works identically before
 /// and after a Firebase project is wired up.
 ///
@@ -21,14 +23,16 @@ import 'notification_service.dart';
 /// API this was originally scoped against is deprecated) - that means a
 /// Firebase service account JSON (Project Settings -> Service Accounts ->
 /// Generate new private key), not just a server key.
-class PushNotificationService {
+class FirebasePushNotificationService implements PushNotificationHandler {
   static const topic = 'jarvis-paulo';
 
   final NotificationService _notifications;
+  @override
   void Function(Map<String, dynamic> data)? onNotificationTapped;
 
-  PushNotificationService(this._notifications);
+  FirebasePushNotificationService(this._notifications);
 
+  @override
   Future<void> init() async {
     if (!Platform.isAndroid) return;
 

@@ -13,7 +13,7 @@ import '../services/briefing_intent_service.dart';
 import '../services/briefing_service.dart';
 import '../services/music_service.dart';
 import '../services/notification_service.dart';
-import '../services/push_notification_service.dart';
+import '../services/push_notification_handler.dart';
 import '../services/self_update_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
@@ -33,7 +33,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   final NotificationService _notifications;
   final SelfUpdateService _selfUpdate;
   final BriefingService _briefing;
-  late final PushNotificationService _push;
+  late final PushNotificationHandler _push;
   final _uuid = const Uuid();
 
   // Local notifications are for alerting you to a reply while you're away
@@ -49,14 +49,18 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     NotificationService? notifications,
     SelfUpdateService? selfUpdate,
     BriefingService? briefing,
+    PushNotificationHandler? push,
   })  : _api = api ?? ApiService(),
         _storage = storage ?? StorageService(),
         _voice = voice ?? VoiceService(),
         _notifications = notifications ?? NotificationService(),
         _selfUpdate = selfUpdate ?? SelfUpdateService(),
         _briefing = briefing ?? BriefingService() {
-    _push = PushNotificationService(_notifications)
-      ..onNotificationTapped = _handlePushTap;
+    // App shells that want real push (currently just Android/Firebase)
+    // inject their own PushNotificationHandler; anything else - including
+    // the Windows build - gets the no-op default.
+    _push = push ?? NoopPushNotificationHandler();
+    _push.onNotificationTapped = _handlePushTap;
   }
 
   final List<ChatMessage> messages = [];

@@ -14,6 +14,18 @@ add an entry here in the same pass.**
 
 ### Added
 
+- **"J. Mark 2" — Windows desktop build**, sharing the exact same
+  backend/n8n brain, conversation memory, and nearly all code with J. Mark 1
+  (Android). Required splitting the codebase into `packages/jarvis_core`
+  (shared) plus two thin app shells (`lib/` for Android, `windows_app/` for
+  Windows), because Firebase's Windows C++ SDK doesn't link against this
+  toolchain's MSVC STL - a long-standing, unresolved upstream issue, not
+  something fixable in this app's code. `JarvisController` now takes an
+  optional `PushNotificationHandler`; Android injects a real Firebase one,
+  Windows gets a no-op. See README's "Project layout" for the full
+  breakdown and local Windows build notes (an ATL Visual Studio component
+  is needed for local notifications - tracked as a follow-up, temporarily
+  stubbed for the first build).
 - **Renamed to "J. Mark 1"** — app label (AndroidManifest, MaterialApp
   title, app bar) and version now shown next to it in the app bar.
 - **Text chat now defaults to a focus view**: HUD ring + only the latest

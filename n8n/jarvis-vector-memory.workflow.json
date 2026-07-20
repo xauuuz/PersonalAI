@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Setup (do this after import)\n1. Run n8n/memories_table.sql once in the Supabase SQL editor.\n2. On **Embed Content** and **Embed Query**: select an OpenAI Header Auth credential (Authorization: Bearer sk-...). DeepSeek does NOT have an embeddings endpoint - verified against api-docs.deepseek.com, which only documents chat/completions. PR #24's original plan assumed a \"DeepSeek embeddings API\" that doesn't exist; this workflow uses OpenAI's text-embedding-3-small (1536-dim) instead, matching the vector size that plan already assumed. If you'd rather use Cohere/Voyage/a local model, swap the URL + body shape in those two nodes and adjust memories_table.sql's vector(1536) to match.\n3. On **Insert Memory** and **Search Memories**: replace `YOUR-PROJECT` with your real Supabase project ref, and select your existing Supabase Header Auth credential (the one already staged in the API registry).\n4. Activate this workflow (toggle, top right).\n5. Wire it into \"Jarvis Main Chat\" (workflow id TBanBbEw1TtLLoc8) yourself - I don't have write access to edit that workflow directly:\n   - Before the DeepSeek chat call: add an HTTP Request node calling POST /jarvis-memory/recall with {query: <user's message>}, inject the returned `results` into the system prompt as \"Relevant past context: ...\"\n   - After the reply: two HTTP Request nodes calling POST /jarvis-memory/store, one with the user's message (role: user), one with Jarvis's reply (role: assistant).",
+        "content": "## Setup (do this after import)\n1. Run n8n/memories_table.sql once in the Supabase SQL editor.\n2. On **Embed Content** and **Embed Query**: create a Header Auth credential named e.g. \"Gemini API\" (header name `x-goog-api-key`, value your Google AI Studio key - free tier, ai.google.dev/gemini-api/docs/embeddings) and select it. DeepSeek does NOT have an embeddings endpoint - verified against api-docs.deepseek.com, which only documents chat/completions. OpenAI's embeddings API needs a paid account with no real free tier; Gemini's gemini-embedding-2 model with output_dimensionality:1536 gives the same 1536-dim vectors PR #24's original plan assumed, for free.\n3. On **Insert Memory** and **Search Memories**: replace `YOUR-PROJECT` with your real Supabase project ref, and select your existing Supabase Header Auth credential (the one already staged in the API registry).\n4. Activate this workflow (toggle, top right).\n5. Wire it into \"Jarvis Main Chat\" (workflow id TBanBbEw1TtLLoc8) yourself - I don't have write access to edit that workflow directly:\n   - Before the DeepSeek chat call: add an HTTP Request node calling POST /jarvis-memory/recall with {query: <user's message>}, inject the returned `results` into the system prompt as \"Relevant past context: ...\"\n   - After the reply: two HTTP Request nodes calling POST /jarvis-memory/store, one with the user's message (role: user), one with Jarvis's reply (role: assistant).",
         "height": 400,
         "width": 460
       },
@@ -30,7 +30,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://api.openai.com/v1/embeddings",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -39,7 +39,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: 'text-embedding-3-small', input: $json.body.content }) }}",
+        "jsonBody": "={{ JSON.stringify({ content: { parts: [{ text: $json.body.content }] }, output_dimensionality: 1536 }) }}",
         "options": {}
       },
       "id": "embed-content",
@@ -63,7 +63,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ content: $('Store Webhook').item.json.body.content, role: $('Store Webhook').item.json.body.role, embedding: $json.data[0].embedding }) }}",
+        "jsonBody": "={{ JSON.stringify({ content: $('Store Webhook').item.json.body.content, role: $('Store Webhook').item.json.body.role, embedding: $json.embedding.values }) }}",
         "options": {}
       },
       "id": "insert-memory",
@@ -101,7 +101,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://api.openai.com/v1/embeddings",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -110,7 +110,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: 'text-embedding-3-small', input: $json.body.query }) }}",
+        "jsonBody": "={{ JSON.stringify({ content: { parts: [{ text: $json.body.query }] }, output_dimensionality: 1536 }) }}",
         "options": {}
       },
       "id": "embed-query",
@@ -131,7 +131,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ query_embedding: $json.data[0].embedding, match_count: $('Recall Webhook').item.json.body.limit || 5 }) }}",
+        "jsonBody": "={{ JSON.stringify({ query_embedding: $json.embedding.values, match_count: $('Recall Webhook').item.json.body.limit || 5 }) }}",
         "options": {}
       },
       "id": "search-memories",

@@ -4,10 +4,11 @@
 -- Note: PR #24 / AGENT_LOG.md's 2026-07-20T17:10:32.815Z entry described
 -- this system using "DeepSeek embeddings" - DeepSeek's API only documents
 -- chat/completions (verified against api-docs.deepseek.com), it has no
--- embeddings endpoint. This schema instead uses OpenAI's
--- text-embedding-3-small (1536 dimensions - matching what that entry
--- already assumed, since 1536 is that model's signature size), which is
--- what the accompanying workflow actually calls.
+-- embeddings endpoint. OpenAI's embeddings API needs a paid account with
+-- no meaningful free tier, so this schema instead uses Google's
+-- gemini-embedding-2 (free tier, output_dimensionality:1536 - matching
+-- what that entry already assumed for the vector size), which is what the
+-- accompanying workflow actually calls.
 
 create extension if not exists vector;
 

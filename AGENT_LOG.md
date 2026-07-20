@@ -94,3 +94,15 @@ The key point: this agent should be able to answer ANY question about the repo w
 - File: lib/services/voice_service.dart
 - Summary: Add sanitizeForTTS() method to VoiceService and wire it into speak()
 - Changelog: - Added `sanitizeForTTS()` method to `VoiceService` that strips punctuation (dashes, arrows, asterisks, underscores, bullets) before speaking, and wired it into `speak()` so TTS doesn't read punctuation aloud.
+
+## 2026-07-20T11:48:59.759Z
+- Request: Add a web search tool to the Jarvis Main Chat n8n workflow and the Flutter app. 
+
+On the n8n side: Add a Tavily search tool (API key stored as an n8n credential) that the DeepSeek agent can call. The tool should accept a search query string and return the top search results in a structured format. Add it to the system prompt as a new tool called `search_web` that takes a `query` parameter.
+
+On the Flutter side: No client-side changes needed for the tool itself since it's server-side, but add a `SearchIntentService` (similar to `BriefingIntentService`) that detects when the user says something like "search for X" or "look up X" and routes it appropriately. Also update the system prompt in the n8n workflow to include the new tool definition.
+
+The Tavily API key is: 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
+- File: lib/services/search_intent_service.dart
+- Summary: Add SearchIntentService for client-side web search intent detection
+- Changelog: - **Web Search tool**: Added `SearchIntentService` (client-side intent detection for "search for X" / "look up Y" patterns) and a `search_web` Tavily tool in the n8n workflow (API key stored as credential).

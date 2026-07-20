@@ -62,13 +62,31 @@ has no Firebase, but relevant if you ever build the *old* root-level
 ## Main chat backend
 
 The chat screen no longer talks to the original Node.js server on port
-3000 — that server has no tool-calling and no visibility into anything
-the self-update pipeline does, which was the actual complaint that
-prompted this change ("the agent can't access GitHub, can't go online,
-active agents aren't connected to the main chat, and after an update the
-main chat doesn't know what changed").
+3000 (there's a leftover copy at `/root/jarvis/index.js` on the VPS - not
+reachable from a coding session, no SSH access here, needs manual cleanup)
+- that server has no tool-calling and no visibility into anything the
+self-update pipeline does, which was the actual complaint that prompted
+this change ("the agent can't access GitHub, can't go online, active
+agents aren't connected to the main chat, and after an update the main
+chat doesn't know what changed").
 
-It now talks to **"Jarvis Main Chat"**, an n8n workflow (id
+The app still calls the same `/jarvis-chat` webhook it always has, but
+that path is now owned by **"Core Jarvis"** (workflow id
+`0ucvGms1cZJyAgRR`) - a router that classifies each message's intent via
+DeepSeek and delegates: `task` → Jarvis Self-Update, `search` → Tavily,
+everything else (`chat`, `create_agent`, ambiguous) → Jarvis Main Chat at
+`/jarvis-chat-internal`. No Flutter code changed for this cutover; the app
+was already pointed at the right path, Core Jarvis just took it over.
+
+Jarvis's personality (calm, precise, dry) lives in a separate "Jarvis
+Personality" n8n workflow, fetched via an Execute Workflow node rather
+than n8n's Variables feature (not included in this instance's license) -
+edit the text there and it applies wherever it's wired in. Currently only
+Jarvis Main Chat's real conversational replies use it; Self-Update's
+code-gen calls and Core Jarvis's own classifier deliberately don't, since
+personality text risks breaking their structured-output parsing.
+
+It talks to **"Jarvis Main Chat"**, an n8n workflow (id
 `TBanBbEw1TtLLoc8`) that's a real tool-using DeepSeek agent:
 
 - Every turn, it's given `CHANGELOG.md` and `AGENT_LOG.md` as context, so

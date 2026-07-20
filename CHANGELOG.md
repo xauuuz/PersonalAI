@@ -14,6 +14,36 @@ add an entry here in the same pass.**
 
 ### Added
 
+- **Core Jarvis is now the app's real entry point** (n8n-side only, no
+  Flutter code changed). It now owns the `/jarvis-chat` webhook path the
+  app already calls - "Jarvis Main Chat" moved to `/jarvis-chat-internal`
+  and is only reachable as Core Jarvis's delegate for the `chat` intent.
+  Fixed a classifier misfire caught during testing: ambiguous/greeting
+  messages like "good evening, status report" were being misrouted to
+  `search` instead of `chat`, giving a generic web-definition answer
+  instead of Main Chat's real, personality-infused reply - the classifier
+  prompt now defaults to `chat` whenever genuinely unsure.
+- **Jarvis has a real personality now**: a system prompt (calm, dry,
+  precise, dark humor deployed sparingly, "you are not an assistant, you
+  are the reason things actually get done") is prepended to Jarvis Main
+  Chat's system prompt, ahead of the existing tool-calling/context
+  instructions (which are unchanged). Stored in a new, tiny shared
+  "Jarvis Personality" n8n workflow, fetched via an Execute Workflow node
+  rather than n8n's Variables feature (this instance's license doesn't
+  include Variables - confirmed via a 403 from the API) - edit the text
+  in one place, any workflow that calls it picks up the change. Deliberately
+  NOT wired into Jarvis Self-Update's DeepSeek calls (expects clean JSON/
+  file-selection output) or Core Jarvis's own intent classifier (needs
+  strict JSON) - personality risks breaking either's parsing.
+- **Known gap**: a legacy Node.js server at `/root/jarvis/index.js` on the
+  VPS reportedly still has personality-related code of its own. It's not
+  something this session can reach - no SSH/filesystem access exists here,
+  only n8n's REST API and its webhooks. Per README's "Main chat backend"
+  section this server was already documented as unused by the app (chat
+  moved to n8n's Jarvis Main Chat a while back), so this is stale-code
+  cleanup, not a live behavior conflict - but it still needs a human with
+  shell access to actually remove it.
+
 - **Major HUD/UX overhaul — "the circle IS the interface."**
   - `HudCircle` (replaces `HudListeningRing`) - five distinct animation
     characters driven by a new `HudMode` (idle/working/listening/speaking/

@@ -102,7 +102,7 @@ On the n8n side: Add a Tavily search tool (API key stored as an n8n credential) 
 
 On the Flutter side: No client-side changes needed for the tool itself since it's server-side, but add a `SearchIntentService` (similar to `BriefingIntentService`) that detects when the user says something like "search for X" or "look up X" and routes it appropriately. Also update the system prompt in the n8n workflow to include the new tool definition.
 
-The Tavily API key is: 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
+The Tavily API key is: [REDACTED - was committed in plaintext here; rotated in the Tavily dashboard and removed from this file. See git history if the original value is needed for forensic purposes.]
 - File: lib/services/search_intent_service.dart
 - Summary: Add SearchIntentService for client-side web search intent detection
 - Changelog: - **Web Search tool**: Added `SearchIntentService` (client-side intent detection for "search for X" / "look up Y" patterns) and a `search_web` Tavily tool in the n8n workflow (API key stored as credential).

@@ -112,3 +112,30 @@ The Tavily API key is: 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
 - File: lib/utils/search_dedup.dart
 - Summary: Add search result deduplication utility to collapse duplicate titles into single entries with source domains
 - Changelog: - **Search deduplication**: new `deduplicateSearchResults` utility in `lib/utils/search_dedup.dart` groups search results by normalized title, keeping the first occurrence and adding a `sources` list of unique domains for duplicates.
+
+## 2026-07-20T17:10:32.815Z
+- Request: Add two new n8n workflows for vector memory:
+
+1. **Memory Store** (webhook: POST /jarvis-memory/store):
+   - Accepts JSON body: { content: string, role: "user" | "assistant" }
+   - Calls DeepSeek embeddings API (same credential as Jarvis Main Chat) to generate a 1536-dim embedding
+   - Inserts into Supabase `memories` table: content, role, embedding, created_at
+   - Returns { success: true }
+
+2. **Memory Recall** (webhook: POST /jarvis-memory/recall):
+   - Accepts JSON body: { query: string, limit?: number (default 5) }
+   - Embeds the query via DeepSeek embeddings API
+   - Runs pgvector cosine similarity search against Supabase `memories` table
+   - Returns { results: [{ content, role, similarity, created_at }] }
+
+3. **Integration into Jarvis Main Chat workflow** (id TBanBbEw1TtLLoc8):
+   - Before calling DeepSeek with the user's message, add an HTTP Request node that calls POST /jarvis-memory/recall with the user's query
+   - Inject the recalled memories into the system prompt as "Relevant past context: ..."
+   - After DeepSeek replies, add an HTTP Request node that calls POST /jarvis-memory/store with the user's message (role: user) and another with Jarvis's reply (role: assistant)
+
+The Supabase credentials are already staged and confirmed in the API registry (Supabase URL and service role key). Use them in the HTTP Request nodes with header Authorization: Bearer [service_role_key].
+
+No Flutter code changes needed — this is entirely server-side.
+- File: lib/services/api_service.dart
+- Summary: Add two new n8n workflows for vector memory (Memory Store and Memory Recall) and integrate them into Jarvis Main Chat for persistent context.
+- Changelog: - **Vector memory system**: two new n8n workflows — Memory Store (POST /jarvis-memory/store) and Memory Recall (POST /jarvis-memory/recall) — using DeepSeek embeddings and Supabase pgvector. Jarvis Main Chat now recalls relevant past context before each reply and stores every exchange automatically.

@@ -1,12 +1,7 @@
-/// Utility to deduplicate web search results by normalizing titles
-/// and collapsing duplicates into a single entry with a `sources` list.
-///
-/// Each input result is expected to be a Map with at least 'title' and 'url' keys.
-/// The output list retains the order of first occurrence for each unique title.
-
 /// Deduplicates a list of search result maps by normalized title.
 ///
-/// Groups results whose titles match after lowercasing and trimming.
+/// Each input result is expected to be a Map with at least 'title' and 'url'
+/// keys. Groups results whose titles match after lowercasing and trimming.
 /// For each group, the first result is kept, and a 'sources' field is added
 /// containing the unique domains (extracted from the 'url' field) of all
 /// results in the group. If a group has only one result, no 'sources' field

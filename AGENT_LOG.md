@@ -145,3 +145,9 @@ No Flutter code changes needed — this is entirely server-side.
 - File: lib/services/api_service.dart
 - Summary: Add diagnostic method checkMemoryEndpoints to ApiService for verifying memory store/recall webhook reachability
 - Changelog: - Added `checkMemoryEndpoints()` diagnostic method to `ApiService` to verify memory store/recall webhooks are reachable and responding.
+
+## 2026-07-21T04:10:12.944Z
+- Request: yes, read out loud the results
+- File: lib/services/voice_service.dart
+- Summary: Add VoiceService for TTS and STT with sanitization and voice selection
+- Changelog: - **VoiceService**: new service handling text-to-speech and speech-to-text, with markdown sanitization, English voice filtering, and real-time sound level callback for the HUD waveform.

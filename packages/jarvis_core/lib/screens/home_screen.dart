@@ -23,7 +23,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
-  bool _showFullConversation = false;
 
   @override
   void dispose() {
@@ -98,46 +97,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
         return Column(
           children: [
-            // Deliberately minimal - just the two mode-switching affordances
-            // item 3 explicitly still allows ("small icon ... to open full
-            // conversation history"), not a status bar. Connection/agent/
-            // time status now lives only in HudAppBar (see main.dart).
-            Padding(
-              padding: const EdgeInsets.only(top: 4, right: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  if (!controller.voiceOnlyMode)
-                    IconButton(
-                      tooltip: _showFullConversation
-                          ? 'Show focus view'
-                          : 'Show full conversation',
-                      onPressed: () => setState(
-                          () => _showFullConversation = !_showFullConversation),
-                      icon: Icon(
-                        _showFullConversation
-                            ? Icons.blur_circular
-                            : Icons.history,
-                        size: 20,
-                        color: HudColors.textSecondary,
-                      ),
-                    ),
-                  IconButton(
-                    tooltip: controller.voiceOnlyMode
-                        ? 'Switch to chat mode'
-                        : 'Switch to voice mode',
-                    onPressed: controller.toggleVoiceOnlyMode,
-                    icon: Icon(
-                      controller.voiceOnlyMode
-                          ? Icons.chat_bubble_outline
-                          : Icons.graphic_eq,
-                      size: 20,
-                      color: HudColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            // The conversation-view and voice-mode toggles used to live in a
+            // row here; both now live as circular buttons in HudAppBar's
+            // header instead (see main.dart) - state moved up to
+            // JarvisController.showFullConversation so that sibling widget
+            // can drive it too. Connection/agent/time status also lives
+            // only in HudAppBar.
             for (final req in controller.pendingApprovals)
               ApprovalCard(
                 request: req,
@@ -171,16 +136,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   isSending: controller.isSending,
                   liveTranscript: controller.liveTranscript,
                   micButton: micButton,
-                  hudMode: controller.hudMode,
-                  ringColor: controller.statusHudColor,
-                  micVolume: controller.liveVolume,
+                  coreState: controller.coreState,
+                  agents: controller.agents,
                   onOpenNodeMap: () => _openNodeMap(controller),
-                  onlineNodes: controller.onlineNodeCount,
-                  totalNodes: controller.totalNodeCount,
                 ),
               )
             else ...[
-              if (_showFullConversation)
+              if (controller.showFullConversation)
                 Expanded(
                   child: ListView.builder(
                     controller: _scrollController,
@@ -196,14 +158,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: TextFocusView(
                     messages: controller.messages,
                     isSending: controller.isSending,
-                    hudMode: controller.hudMode,
-                    ringColor: controller.statusHudColor,
+                    coreState: controller.coreState,
+                    agents: controller.agents,
                     mergeLink: controller.pendingMergeLink,
                     onTapMerge: () => SelfUpdateService.openMergeLink(
                         controller.pendingMergeLink!),
                     onOpenNodeMap: () => _openNodeMap(controller),
-                    onlineNodes: controller.onlineNodeCount,
-                    totalNodes: controller.totalNodeCount,
                   ),
                 ),
               if (controller.isListening)

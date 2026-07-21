@@ -27,6 +27,11 @@ class HudCircle extends StatefulWidget {
   final int onlineNodes;
   final int totalNodes;
 
+  /// One small inner blip per registered API - a plain presence indicator,
+  /// not color-coded online/offline (that distinction has its own screen,
+  /// the API Manager); see JarvisController.apiNodeCount.
+  final int apiNodes;
+
   const HudCircle({
     super.key,
     required this.mode,
@@ -35,6 +40,7 @@ class HudCircle extends StatefulWidget {
     this.volume = 0,
     this.onlineNodes = 0,
     this.totalNodes = 0,
+    this.apiNodes = 0,
   });
 
   @override
@@ -133,6 +139,7 @@ class _HudCircleState extends State<HudCircle> with TickerProviderStateMixin {
                     volume: widget.volume.clamp(0.0, 1.0),
                     onlineNodes: widget.onlineNodes,
                     totalNodes: widget.totalNodes,
+                    apiNodes: widget.apiNodes,
                   ),
                 );
               },
@@ -152,6 +159,7 @@ class _HudCirclePainter extends CustomPainter {
   final double volume;
   final int onlineNodes;
   final int totalNodes;
+  final int apiNodes;
 
   _HudCirclePainter({
     required this.rotation,
@@ -161,6 +169,7 @@ class _HudCirclePainter extends CustomPainter {
     required this.volume,
     this.onlineNodes = 0,
     this.totalNodes = 0,
+    this.apiNodes = 0,
   });
 
   @override
@@ -181,6 +190,7 @@ class _HudCirclePainter extends CustomPainter {
     // not just a mode indicator. Drawn first so the functional mode layers
     // (glow/rings/waveform/etc.) sit visually on top of it.
     _paintNodeLinks(canvas, center, radius, drawColor);
+    _paintApiBlips(canvas, center, radius);
 
     _paintGlow(canvas, center, radius, drawColor, active);
     _paintRings(canvas, center, radius, drawColor, active);
@@ -225,6 +235,31 @@ class _HudCirclePainter extends CustomPainter {
 
       dotPaint.color = dotColor.withValues(alpha: online ? 0.95 : 0.6);
       canvas.drawCircle(end, online ? 3.4 : 2.6, dotPaint);
+    }
+  }
+
+  /// Small blips scattered inside the ring - one per registered API, a
+  /// second, lighter tier alongside the agent dots. No line out to them
+  /// (they sit within the ring rather than radiating past it) and no
+  /// green/red coding - just a soft twinkling presence, since online/offline
+  /// for APIs already has its own dedicated view (the API Manager screen).
+  /// Capped at 6 so this stays a light accent, not a second layer of noise.
+  void _paintApiBlips(Canvas canvas, Offset center, double radius) {
+    if (apiNodes <= 0) return;
+    const displayCap = 6;
+    final shown = min(apiNodes, displayCap);
+    const goldenAngle = 2.399963;
+    // Different phase offset from _paintNodeLinks (+1.7) and a smaller
+    // multiplier on the position seed so these don't visually align with
+    // the agent dots' angles or distances.
+    final dotPaint = Paint();
+    for (int i = 0; i < shown; i++) {
+      final angle = i * goldenAngle + 1.7;
+      final reach = radius * 0.35 + radius * 0.45 * ((sin(i * 7.233) + 1) / 2);
+      final pos = Offset(center.dx + reach * cos(angle), center.dy + reach * sin(angle));
+      final twinkle = 0.4 + 0.4 * ((sin(pulse * 2 * pi + i * 2.1) + 1) / 2);
+      dotPaint.color = HudColors.accentBright.withValues(alpha: twinkle);
+      canvas.drawCircle(pos, 2.2, dotPaint);
     }
   }
 
@@ -344,5 +379,6 @@ class _HudCirclePainter extends CustomPainter {
       oldDelegate.color != color ||
       oldDelegate.volume != volume ||
       oldDelegate.onlineNodes != onlineNodes ||
-      oldDelegate.totalNodes != totalNodes;
+      oldDelegate.totalNodes != totalNodes ||
+      oldDelegate.apiNodes != apiNodes;
 }

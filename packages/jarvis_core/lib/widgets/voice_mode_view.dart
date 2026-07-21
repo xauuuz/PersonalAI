@@ -1,24 +1,30 @@
 import 'package:flutter/material.dart';
 
-import '../models/hud_mode.dart';
+import '../models/agent_workflow.dart';
+import '../models/core_state.dart';
+import '../models/orbital_agent.dart';
 import '../theme/hud_theme.dart';
-import 'hud_circle.dart';
+import 'reactor_core.dart';
 
-/// Fullscreen, text-free voice HUD: just the animated circle reacting to
-/// Jarvis listening/speaking, plus a live transcript hint and an optional
+/// Fullscreen, text-free voice HUD: the reactor core reacting to Jarvis
+/// listening/speaking via its own color (isListening/isSpeaking already
+/// fold into CoreState.working/yellow upstream - see
+/// JarvisController.status), plus a live transcript hint and an optional
 /// press-to-talk mic as a fallback to always-listening mode.
+///
+/// Known gap versus the old HudCircle: there's no real-time mic-volume-
+/// reactive waveform on the reactor - the new design spec only calls for
+/// state-driven color, not a volume-driven shape, so that capability was
+/// dropped rather than grafted onto a widget the spec didn't ask for it on.
 class VoiceModeView extends StatelessWidget {
   final bool isListening;
   final bool isSpeaking;
   final bool isSending;
   final String liveTranscript;
   final Widget micButton;
-  final HudMode hudMode;
-  final Color ringColor;
-  final double micVolume;
+  final CoreState coreState;
+  final List<AgentWorkflow> agents;
   final VoidCallback onOpenNodeMap;
-  final int onlineNodes;
-  final int totalNodes;
 
   const VoiceModeView({
     super.key,
@@ -27,12 +33,9 @@ class VoiceModeView extends StatelessWidget {
     required this.isSending,
     required this.liveTranscript,
     required this.micButton,
-    required this.hudMode,
-    required this.ringColor,
-    required this.micVolume,
+    required this.coreState,
+    required this.agents,
     required this.onOpenNodeMap,
-    this.onlineNodes = 0,
-    this.totalNodes = 0,
   });
 
   String get _statusLabel {
@@ -52,13 +55,10 @@ class VoiceModeView extends StatelessWidget {
           child: Center(
             child: GestureDetector(
               onLongPress: onOpenNodeMap,
-              child: HudCircle(
-                mode: hudMode,
-                size: 260,
-                color: ringColor,
-                volume: micVolume,
-                onlineNodes: onlineNodes,
-                totalNodes: totalNodes,
+              child: ReactorCore(
+                coreState: coreState,
+                size: 300,
+                agents: OrbitalAgent.fromWorkflows(agents),
               ),
             ),
           ),

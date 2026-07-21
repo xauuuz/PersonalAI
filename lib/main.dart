@@ -151,21 +151,12 @@ class _JarvisRootState extends State<JarvisRoot> {
     );
   }
 
-  void _togglePage() {
-    final target = _page == 0 ? 1 : 0;
-    _pageController.animateToPage(
-      target,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOut,
-    );
-  }
-
   void _showMoreMenu(BuildContext context) {
     HudMoreMenuSheet.show(context, [
       HudMoreMenuItem(
-        icon: _page == 0 ? Icons.hub_outlined : Icons.chat_bubble_outline,
-        label: _page == 0 ? 'Agent Dashboard' : 'Chat',
-        onTap: _togglePage,
+        icon: Icons.hub_outlined,
+        label: 'Agent Dashboard',
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AgentDashboardScreen())),
       ),
       HudMoreMenuItem(
         icon: Icons.record_voice_over,
@@ -217,14 +208,18 @@ class _JarvisRootState extends State<JarvisRoot> {
         statusColor: controller.statusHudColor,
         agentCount: controller.activeAgentCount,
         onTitleTap: () => _showMoreMenu(context),
+        onToggleVoice: controller.toggleVoiceOnlyMode,
+        voiceOnlyMode: controller.voiceOnlyMode,
+        onToggleConversationView: (_page == 0 && !controller.voiceOnlyMode)
+            ? controller.toggleShowFullConversation
+            : null,
+        showingFullConversation: controller.showFullConversation,
       ),
-      body: PageView(
-        controller: _pageController,
+      body: MainNavShell(
+        pageController: _pageController,
+        currentPage: _page,
         onPageChanged: (i) => setState(() => _page = i),
-        children: const [
-          HomeScreen(),
-          AgentDashboardScreen(),
-        ],
+        unlocked: controller.creatorModeUnlocked,
       ),
     );
   }

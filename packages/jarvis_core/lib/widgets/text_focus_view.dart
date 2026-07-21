@@ -2,39 +2,38 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../models/agent_workflow.dart';
 import '../models/chat_message.dart';
-import '../models/hud_mode.dart';
+import '../models/core_state.dart';
+import '../models/orbital_agent.dart';
 import '../theme/hud_theme.dart';
 import 'error_highlight_text.dart';
-import 'hud_circle.dart';
+import 'reactor_core.dart';
 
-/// Default text-chat view: the HUD circle plus only the latest exchange,
+/// Default text-chat view: the reactor core plus only the latest exchange,
 /// mirroring VoiceModeView's focus rather than a scrolling transcript.
 /// Jarvis's reply reveals word-by-word as if it were being spoken. A
-/// pending self-update merge link takes over the center entirely and
-/// turns the circle green, since that's the one thing that needs YOUR tap.
+/// pending self-update merge link takes over the center entirely, since
+/// that's the one thing that needs YOUR tap (the core's own color already
+/// reflects APPLIED/green via [coreState] once that link appears).
 class TextFocusView extends StatelessWidget {
   final List<ChatMessage> messages;
   final bool isSending;
-  final HudMode hudMode;
-  final Color ringColor;
+  final CoreState coreState;
+  final List<AgentWorkflow> agents;
   final String? mergeLink;
   final VoidCallback onTapMerge;
   final VoidCallback onOpenNodeMap;
-  final int onlineNodes;
-  final int totalNodes;
 
   const TextFocusView({
     super.key,
     required this.messages,
     required this.isSending,
-    required this.hudMode,
-    required this.ringColor,
+    required this.coreState,
+    required this.agents,
     required this.mergeLink,
     required this.onTapMerge,
     required this.onOpenNodeMap,
-    this.onlineNodes = 0,
-    this.totalNodes = 0,
   });
 
   ChatMessage? _lastFrom(MessageSender sender) {
@@ -55,12 +54,10 @@ class TextFocusView extends StatelessWidget {
           child: Center(
             child: GestureDetector(
               onLongPress: onOpenNodeMap,
-              child: HudCircle(
-                mode: hudMode,
-                size: 240,
-                color: ringColor,
-                onlineNodes: onlineNodes,
-                totalNodes: totalNodes,
+              child: ReactorCore(
+                coreState: coreState,
+                size: 280,
+                agents: OrbitalAgent.fromWorkflows(agents),
               ),
             ),
           ),

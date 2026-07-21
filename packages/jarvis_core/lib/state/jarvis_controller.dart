@@ -9,12 +9,14 @@ import '../models/api_entry.dart';
 import '../models/approval_request.dart';
 import '../models/briefing.dart';
 import '../models/chat_message.dart';
+import '../models/core_state.dart';
 import '../models/hud_mode.dart';
 import '../services/api_registry_service.dart';
 import '../services/api_service.dart';
 import '../services/approval_service.dart';
 import '../services/briefing_intent_service.dart';
 import '../services/briefing_service.dart';
+import '../services/creator_mode_intent_service.dart';
 import '../services/device_control_service.dart';
 import '../services/music_service.dart';
 import '../services/network_intent_service.dart';
@@ -94,6 +96,12 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   int get totalNodeCount => agents.length;
   int get onlineNodeCount => agents.where((a) => a.active).length;
 
+  /// Feeds HudCircle's smaller inner blip layer - one per registered API,
+  /// a plain presence indicator (not color-coded online/offline like the
+  /// agent dots - that distinction already has its own dedicated screen,
+  /// the API Manager).
+  int get apiNodeCount => apiEntries.length;
+
   bool serverOnline = false;
   DateTime? lastAction;
   bool isListening = false;
@@ -101,6 +109,22 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   bool isSending = false;
   bool voiceReady = false;
   bool voiceOnlyMode = false;
+
+  /// Chat vs. full-conversation-list view toggle - lifted up from
+  /// HomeScreen's local state so HudAppBar's header button (which lives in
+  /// a sibling widget tree, not a HomeScreen descendant) can drive it too.
+  bool showFullConversation = false;
+  void toggleShowFullConversation() {
+    showFullConversation = !showFullConversation;
+    notifyListeners();
+  }
+
+  /// Plan/Build stay out of the bottom nav (Command is the only surface)
+  /// until the user has asked Jarvis to build or plan something once, in
+  /// any phrasing - see CreatorModeIntentService. Persisted so it doesn't
+  /// re-hide on the next launch. One-way: once unlocked, stays unlocked.
+  bool creatorModeUnlocked = false;
+
   String liveTranscript = '';
 
   /// Real-time mic input level (0-1) while [isListening], driving
@@ -159,6 +183,23 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
         return HudColors.warning;
       case AppStatus.normal:
         return HudColors.accentBright;
+    }
+  }
+
+  /// Same underlying state as [status], renamed for ReactorCore's own
+  /// vocabulary: READY (cyan) / WORKING (yellow) / APPLIED (green) / ERROR
+  /// (red) - the reactor core changes color directly from this, no
+  /// separate status widget.
+  CoreState get coreState {
+    switch (status) {
+      case AppStatus.actionNeeded:
+        return CoreState.applied;
+      case AppStatus.error:
+        return CoreState.error;
+      case AppStatus.busy:
+        return CoreState.working;
+      case AppStatus.normal:
+        return CoreState.ready;
     }
   }
 
@@ -235,6 +276,7 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
 
     messages.addAll(await _storage.loadHistory());
     lastAction = await _storage.getLastAction();
+    creatorModeUnlocked = await _storage.getCreatorModeUnlocked();
 
     await _notifications.init();
     await _push.init();
@@ -400,6 +442,14 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> submitMessage(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
+
+    // Unlocking Plan/Build is a side effect, not a bypass - the message
+    // still goes to normal chat handling below either way.
+    if (!creatorModeUnlocked && CreatorModeIntentService.looksLikeBuildOrPlanRequest(trimmed)) {
+      creatorModeUnlocked = true;
+      unawaited(_storage.setCreatorModeUnlocked());
+      notifyListeners();
+    }
 
     // "What's my day?" bypasses the general chat backend entirely - it goes
     // straight to the dedicated Briefing flow so the answer is the actual
@@ -814,6 +864,48 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> stopListening() async {
     await _voice.stopListening();
     await _onListenFinished();
+  }
+
+  /// Standalone press-to-talk for surfaces that aren't the main chat (Plan,
+  /// Build) - returns the final transcript directly instead of routing
+  /// through [submitMessage], since those surfaces send the text to their
+  /// own endpoints (decompose/generate), not Main Chat. Deliberately
+  /// separate from [startListening]/[_onListenFinished] rather than adding
+  /// a branch there, so the well-tested main chat voice path is untouched.
+  Future<String?> listenOnce() async {
+    if (isListening) return null;
+    if (!voiceReady) {
+      voiceReady = await _voice.retryInit();
+      notifyListeners();
+      if (!voiceReady) return null;
+    }
+    final granted = await _voice.ensureMicPermission();
+    if (!granted) return null;
+
+    isListening = true;
+    liveTranscript = '';
+    notifyListeners();
+    unawaited(HapticFeedback.lightImpact());
+
+    final completer = Completer<String?>();
+    await _voice.startListening(
+      onResult: (text, isFinal) {
+        liveTranscript = text;
+        notifyListeners();
+        if (isFinal && !completer.isCompleted) {
+          isListening = false;
+          liveVolume = 0;
+          liveTranscript = '';
+          notifyListeners();
+          completer.complete(text.trim().isEmpty ? null : text);
+        }
+      },
+      onSoundLevelChange: (level) {
+        liveVolume = ((level + 2) / 12).clamp(0.0, 1.0);
+        notifyListeners();
+      },
+    );
+    return completer.future;
   }
 
   @override

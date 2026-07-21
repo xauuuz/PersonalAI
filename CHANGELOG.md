@@ -12,6 +12,166 @@ add an entry here in the same pass.**
 
 ## Unreleased
 
+### Changed
+
+- **Long-term memory now classifies what it remembers, not just logs it.**
+  New Supabase tables `memory_facts`, `memory_projects`, `memory_people`
+  (each `content text` + `embedding vector(1536)`, RLS enabled/service-role
+  only, matching `memories`) plus `match_memory_facts`/`match_memory_projects`/
+  `match_memory_people` pgvector cosine-similarity RPCs alongside the
+  existing `match_memories`. New n8n workflow "Jarvis Memory Index"
+  replaces "Jarvis Vector Memory" (now deactivated, kept for reference):
+  - `POST /jarvis-memory-store` `{role, content}` - embeds and inserts into
+    `memories` as before (responds immediately), then in the background
+    asks DeepSeek to extract 0+ durable facts from the message and
+    classify each as fact/preference (→ `memory_facts`, with a `kind`
+    column) / project (→ `memory_projects`) / person (→ `memory_people`),
+    embedding and storing each.
+  - `POST /jarvis-memory-recall` `{query, limit}` - embeds the query,
+    searches all four tables, merges and returns the global top `limit`
+    (default 5) by similarity, same `{results: [{role, content,
+    similarity, created_at}]}` shape the old system used.
+  - Embeddings use Gemini `gemini-embedding-2` (1536-dim), not DeepSeek -
+    DeepSeek has no embeddings endpoint (only chat/completions), so a
+    literal DeepSeek-embeddings call as originally specified would 404;
+    this matches the substitution the old (now-retired) workflow already
+    made.
+  - "Jarvis Main Chat"'s `Recall Memory`/`Store User Message`/`Store
+    Jarvis Reply` nodes now point at the new endpoints instead of the old
+    `/jarvis-memory/recall` and `/jarvis-memory/store`; the recalled-context
+    label injected into the system prompt now reads `[MEMORY CONTEXT]` per
+    spec. No other change to `Build Tools & Context`'s anti-hallucination
+    prompt logic (live-signal-overrides-recalled-claim, etc.) - it already
+    consumed this exact `{role, content}` shape.
+- **Creator Mode has a silent thinking partner watching what's built.**
+  New n8n workflow "Jarvis Creator Agent" (`POST /jarvis-creator`) takes
+  `{userMessage, projectContext, currentFiles}`, asks an LLM (system
+  prompt: silent observer, one sentence max, notices better approaches/
+  bugs/simplifications/conflicts/patterns) and returns `{hasObservation,
+  observation, type}`. Runs on DeepSeek's existing credential rather than
+  Claude as originally specified - no Anthropic credential existed yet in
+  n8n or the API registry, and Paulo chose to ship now rather than block
+  on a new key; swapping to Claude later is a one-node change (new
+  credential + point `Call Model` at the Messages API + adjust the
+  request/response shape, which differs from OpenAI-style
+  chat/completions). See `CreatorAgentService`/`CreatorCore` above for the
+  client side, built in the same pass before this workflow existed.
+- **Build's Creator Mode now has a silent thinking partner.** New
+  `CreatorAgentService.observe()` posts `{userMessage, projectContext,
+  currentFiles}` to a new "Jarvis Creator Agent" n8n webhook
+  (`/jarvis-creator`) alongside every generate request in `BuildScreen`
+  (fire-and-forget, never blocks or surfaces its own failures - it's
+  commentary, not part of the build flow). When the response has
+  `hasObservation: true`, `CreatorCore` shows it as a soft pulse ring
+  around the holo cylinder plus one line of text underneath the state
+  label, auto-clearing after 9 seconds - no dialog, no badge. New
+  `CreatorObservation` model carries the one-sentence text and a
+  `CreatorObservationType` (architecture/bug/simplification/conflict/
+  pattern) that colors the pulse (bug=danger, conflict=warning,
+  architecture=violet, else accent).
+- **Plan and Build stay hidden until you ask for them.** The bottom nav
+  bar (and swiping past Command) doesn't exist at all until the user asks
+  Jarvis to build or plan something, in any phrasing - new
+  `CreatorModeIntentService.looksLikeBuildOrPlanRequest` (a generous
+  substring matcher: "build me", "create a", "let's build", "plan a
+  workflow", "automate", "new feature", etc., not an exact-phrase gate),
+  checked as a side effect in `JarvisController.submitMessage` on every
+  message. Once true it's persisted (`StorageService.
+  setCreatorModeUnlocked`) and stays unlocked permanently - it never
+  re-hides. Before that, `MainNavShell` renders only `HomeScreen`
+  (`NeverScrollableScrollPhysics` so there's no swipe-past-Command either)
+  and skips the nav bar entirely, rather than showing a nav bar with
+  greyed-out items.
+- **Plan and Build are real now, not scaffolds.** Built against a design
+  reference deck (`J__MARK_1.pptx`) that included precise mockup images for
+  both surfaces, plus explicit functional specs from Paulo.
+  - **Plan** (`screens/plan_screen.dart`): type or speak a request, a new
+    "Jarvis Plan Builder" n8n workflow (`/jarvis-plan/decompose`) asks
+    DeepSeek to break it into typed `PlanNode`s (trigger/agent/action/
+    output), rendered as colored cards. Tap a card to edit title/
+    description, long-press to delete, drag to reorder
+    (`ReorderableListView`). RUN button posts the node list to
+    `/jarvis-plan/run`, which logs and acknowledges it - honest scope
+    note: this does not yet translate the abstract nodes into a real,
+    wired n8n workflow graph, that's separate future work. Node colors
+    follow the mockup image (trigger=cyan, agent=green, action=amber,
+    output=violet - a new `HudColors.violet` token), which disagreed
+    with an accompanying text spec (trigger=blue, agent=cyan,
+    output=green) - the image was treated as the more precise reference.
+    Skipped: the mockup's multi-tab workflow switcher ("Network Agent" /
+    "Idea Board" / "App Plan") - not confirmed by the text spec, and
+    real persistence for multiple named workflows is a substantial
+    feature on its own, not something to fake with non-functional tabs.
+  - **Build** (`screens/build_screen.dart`): new `CreatorCore` widget
+    (`widgets/creator_core.dart`) - the existing `HoloCylinder` plus three
+    fixed, dotted-line-connected modules (Code/Data/Security) and the
+    core state spelled out in text below (this screen shows text AND
+    color together per the reference; Command's reactor relies on color
+    alone). New "Jarvis Build Creator" n8n workflow: `/jarvis-build/
+    generate` asks DeepSeek to write/update file content from a request;
+    the file panel (tabs + line-numbered content) highlights newly-
+    changed lines cyan for ~2s, fading via `AnimatedContainer`/
+    `AnimatedDefaultTextStyle`. Tap a line to edit it (a dialog, not a
+    true inline editor - "inline" here means editing that line without
+    leaving the screen, not a custom rich-text-editing surface). Layout
+    is responsive: side-by-side in landscape/wide, stacked +
+    scrollable in portrait, via `LayoutBuilder`. DONE calls `/jarvis-
+    build/deploy`, which mirrors Jarvis Self-Update's proven GitHub
+    branch->commit->PR flow (same credentials, same Telegram tap-to-
+    merge notification) - honest scope note: only the FIRST generated
+    file is committed; true multi-file commits need GitHub's git-trees
+    API (blob+tree+commit in one call), not built yet, and the opened PR
+    says so explicitly if extra files were generated.
+  - Both screens gained real press-to-talk voice input via a new
+    `JarvisController.listenOnce()` - deliberately separate from the
+    existing `startListening()`, which is wired to auto-submit into Main
+    Chat specifically; `listenOnce()` just returns the transcript so
+    Plan/Build can send it to their own endpoints instead.
+
+- **HUD screen rebuilt from scratch as a reactor + three-surface shell**,
+  replacing the earlier radar-circle redesign entirely per an explicit
+  design spec. New `ReactorCore` widget (`widgets/reactor_core.dart`) -
+  built fresh with `CustomPainter`, no reuse of the old `HudCircle` inside
+  it - draws an Iron-Man-style arc reactor: ambient glow, two counter-
+  rotating tick rings, a fast radar-style scan-line sweep with a fading
+  trail, a pulsing inner glow core, three small dots tightly orbiting the
+  core itself, and 8-12 agent nodes (capped - a real registry can hold
+  more than that) drifting on independent elliptical orbits (`OrbitalAgent`
+  - varied radius/eccentricity/tilt/speed/direction per agent, deterministic
+  from index so orbits are stable across rebuilds), each a labeled circle
+  (name + green/yellow/red/grey status dot - AgentWorkflow only carries a
+  live/dead bool today, so only green/grey are actually reachable yet)
+  connected to the core by a cyan line with a bright pulse traveling
+  outward. The core's own color IS the app's status - `CoreState`
+  (cyan/READY, yellow/WORKING, green/APPLIED, red/ERROR), mapped 1:1 from
+  the existing `AppStatus` - no separate status badge anywhere on the
+  widget. `TextFocusView`/`VoiceModeView` now render `ReactorCore` instead
+  of `HudCircle` (which stays in place for `BootSequenceView`'s startup
+  animation only - out of scope for this rebuild). Known regression:
+  `HudCircle`'s real-time mic-volume-reactive listening waveform has no
+  equivalent on the reactor - the spec calls for state-driven color, not
+  volume-driven shape, so that capability was dropped rather than grafted
+  on unasked.
+  Three surfaces, swipe or bottom nav (`MainNavShell`,
+  `widgets/main_nav_shell.dart`): **Command** (the reactor + existing
+  chat/voice, unchanged functionally), **Plan** (workflow node builder)
+  and **Build** (creator mode, holo cylinder) are honest scaffolds -
+  the spec named them in a handful of words each without describing what
+  building a workflow or creating something actually involves, so rather
+  than invent a feature from a five-word description, each shows a real
+  visual (Build gets `HoloCylinder`, a wireframe rotating-ring cylinder
+  with a shimmer sweep, same from-scratch CustomPainter approach as the
+  reactor) with plain text asking what the real feature should do.
+  `AgentDashboardScreen` (previously the second PageView page) moved to
+  the "more" menu as a regular pushed screen, since Plan/Build now occupy
+  those two slots.
+  Verification note: `flutter analyze` is clean on all three targets and
+  the dev server compiled and ran with zero console errors, but I could
+  not get an actual screenshot this pass - the Browser pane's screenshot
+  capture hung consistently (fresh tabs, full pane restart, long waits,
+  nothing resolved it), so this is verified by code review and a clean
+  compile/boot, not by looking at it.
+
 ### Fixed
 
 - **Self-update pipeline was creating orphaned duplicate files instead of
@@ -26,10 +186,45 @@ add an entry here in the same pass.**
   `flutter analyze` on the root app was failing because of it, which would
   have blocked CI's `flutter analyze` step (and therefore the build) on
   the next push regardless of what else changed. Deleted both orphans;
-  `flutter analyze` is clean again. Root cause not addressed here - the
-  self-update workflow's file-selection step doesn't know about the
-  shared-package layout, so it can pick the wrong path again on a future
-  run; worth a follow-up to teach it the real service locations.
+  `flutter analyze` is clean again.
+- **Root cause of the above, actually fixed (n8n-side, no Flutter
+  changes)**: "Jarvis Self-Update"'s `Build Target Selection Request` node
+  filtered the repo's file tree with `f.path.startsWith('lib/')` before
+  showing DeepSeek the "existing files" list it's told to prefer over
+  creating a new one. That filter only matches root-level `lib/...` -
+  every file under `packages/jarvis_core/lib/` (where almost all real
+  functionality actually lives) and `windows_app/lib/` was silently
+  excluded from the list DeepSeek was shown, so its own "target the
+  existing file" instruction was unfollowable for anything in either of
+  those two trees; it wasn't ignoring the file, it was never told the
+  file existed. Changed the filter to `/(^|\/)lib\//.test(path) &&
+  path.endsWith('.dart')`, which matches all three lib/ roots (verified
+  directly against a handful of representative repo paths). Also added an
+  explicit paragraph to the system prompt explaining the monorepo layout -
+  which of the three lib/ roots is the shared package, which are shells,
+  and which to prefer by default - since a longer flat file list alone
+  doesn't explain the *why* behind picking one root over another. Not
+  live-tested end to end (that would mean triggering a real self-update
+  request and opening an actual PR on the repo, which needs a green light
+  first) - verified via direct code read of the live workflow plus a
+  standalone regex check against representative paths from all three
+  roots.
+
+- **Header buttons and dot layer corrected against the actual design
+  reference.** Two things were wrong after the first HUD redesign pass:
+  (1) the two header icon buttons had been removed as "redundant" with
+  HomeScreen's own plain-icon row, but the design called for them
+  specifically as styled circular ghost-buttons, not bare icons - fixed
+  by making the header the single implementation (moved
+  `showFullConversation` up from HomeScreen's local widget state onto
+  `JarvisController` so the header, a sibling widget tree, can drive it;
+  deleted HomeScreen's now-redundant plain-icon row entirely rather than
+  keeping both). (2) the radiating dots were agents-only; the reference
+  image also has a second, smaller tier of blue blips scattered *inside*
+  the ring (no radiating line, no green/red coding) - added
+  `HudCircle._paintApiBlips`, one per registered API
+  (`JarvisController.apiNodeCount`), capped at 6, using a different angle/
+  distance seed so they don't visually align with the agent dots.
 
 ### Fixed (n8n-side, no Flutter changes)
 

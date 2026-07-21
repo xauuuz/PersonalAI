@@ -12,6 +12,7 @@ class HudColors {
   static const danger = Color(0xFFFF3B4E);
   static const warning = Color(0xFFFFB020);
   static const success = Color(0xFF2EE6A6);
+  static const violet = Color(0xFFA48CFF);
   static const textPrimary = Color(0xFFE6F6FF);
   static const textSecondary = Color(0xFF7FA8C2);
   static const border = Color(0xFF1C2733);

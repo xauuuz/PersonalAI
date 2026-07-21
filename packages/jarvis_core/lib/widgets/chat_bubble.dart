@@ -5,6 +5,7 @@ import '../models/chat_message.dart';
 import '../services/music_service.dart';
 import '../services/self_update_service.dart';
 import '../theme/hud_theme.dart';
+import 'error_highlight_text.dart';
 
 class ChatBubble extends StatelessWidget {
   final ChatMessage message;
@@ -14,6 +15,7 @@ class ChatBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isUser = message.sender == MessageSender.user;
+    final isError = !isUser && looksLikeError(message.text);
     final spotifyLink =
         isUser ? null : MusicService.findSpotifyLink(message.text);
     final mergeLink =
@@ -23,7 +25,7 @@ class ChatBubble extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: 320),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: hudGlowDecoration(
-        color: isUser ? HudColors.accentDim : HudColors.accent,
+        color: isError ? HudColors.warning : (isUser ? HudColors.accentDim : HudColors.accent),
         glowRadius: 10,
         opacity: isUser ? 0.35 : 0.55,
         borderRadius: 16,
@@ -32,7 +34,9 @@ class ChatBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(message.text, style: HudTextStyles.body),
+          isError
+              ? ErrorHighlightText(text: message.text, baseStyle: HudTextStyles.body)
+              : Text(message.text, style: HudTextStyles.body),
           if (spotifyLink != null) ...[
             const SizedBox(height: 8),
             _SpotifyChip(link: spotifyLink),

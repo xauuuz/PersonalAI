@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/chat_message.dart';
 import '../models/hud_mode.dart';
 import '../theme/hud_theme.dart';
+import 'error_highlight_text.dart';
 import 'hud_circle.dart';
 
 /// Default text-chat view: the HUD circle plus only the latest exchange,
@@ -20,6 +21,8 @@ class TextFocusView extends StatelessWidget {
   final String? mergeLink;
   final VoidCallback onTapMerge;
   final VoidCallback onOpenNodeMap;
+  final int onlineNodes;
+  final int totalNodes;
 
   const TextFocusView({
     super.key,
@@ -30,6 +33,8 @@ class TextFocusView extends StatelessWidget {
     required this.mergeLink,
     required this.onTapMerge,
     required this.onOpenNodeMap,
+    this.onlineNodes = 0,
+    this.totalNodes = 0,
   });
 
   ChatMessage? _lastFrom(MessageSender sender) {
@@ -50,7 +55,13 @@ class TextFocusView extends StatelessWidget {
           child: Center(
             child: GestureDetector(
               onLongPress: onOpenNodeMap,
-              child: HudCircle(mode: hudMode, size: 240, color: ringColor),
+              child: HudCircle(
+                mode: hudMode,
+                size: 240,
+                color: ringColor,
+                onlineNodes: onlineNodes,
+                totalNodes: totalNodes,
+              ),
             ),
           ),
         ),
@@ -92,12 +103,22 @@ class TextFocusView extends StatelessWidget {
                           ),
                         )
                       : SingleChildScrollView(
-                          child: _WordRevealText(
-                            key: ValueKey(lastJarvis.id),
-                            text: lastJarvis.text,
-                            style: HudTextStyles.body.copyWith(color: HudColors.accentBright),
-                            textAlign: TextAlign.center,
-                          ),
+                          child: looksLikeError(lastJarvis.text)
+                              // Errors are reported plainly, not "spoken" word
+                              // by word - matches the personality's "report it
+                              // like the weather" tone for things going wrong.
+                              ? ErrorHighlightText(
+                                  key: ValueKey(lastJarvis.id),
+                                  text: lastJarvis.text,
+                                  baseStyle: HudTextStyles.body.copyWith(color: HudColors.textPrimary),
+                                  textAlign: TextAlign.center,
+                                )
+                              : _WordRevealText(
+                                  key: ValueKey(lastJarvis.id),
+                                  text: lastJarvis.text,
+                                  style: HudTextStyles.body.copyWith(color: HudColors.accentBright),
+                                  textAlign: TextAlign.center,
+                                ),
                         ),
             ),
           ),

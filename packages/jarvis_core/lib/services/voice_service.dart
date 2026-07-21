@@ -100,17 +100,56 @@ class VoiceService {
 
   bool get isListening => _speech.isListening;
 
-  /// Strips characters that read badly aloud (markdown emphasis, bullets,
-  /// arrows) before handing text to the TTS engine — Jarvis's replies are
-  /// plain chat text but can carry markdown-ish formatting.
+  /// Strips everything that reads badly aloud (URLs, markdown, bullets,
+  /// numbered lists, arrows, excessive punctuation) before handing text to
+  /// the TTS engine — Jarvis's replies carry markdown-ish formatting and
+  /// raw links meant for the app's tappable cards, not for speech.
   String sanitizeForTTS(String text) {
-    return text
-        .replaceAll(RegExp(r'\s*[─→←↑↓↔↕➡⬅⬆⬇]\s*'), ' ')
-        .replaceAll('*', '')
-        .replaceAll('_', '')
-        .replaceAll(RegExp(r'•\s*'), '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
+    var result = text;
+
+    // URLs - full links (including n8n webhook links, e.g. the tap-to-merge
+    // URL) have no place in speech, the app shows them as tappable cards.
+    result = result.replaceAll(RegExp(r'(https?:\/\/|www\.)\S+', caseSensitive: false), '');
+
+    // PR/webhook technical identifiers that can appear without a full URL -
+    // bare "pull/26", "PR #26", a stray "pr=26" query fragment.
+    result = result.replaceAll(RegExp(r'\bpull/\d+\b', caseSensitive: false), '');
+    result = result.replaceAll(RegExp(r'\bPR\s*#\d+\b', caseSensitive: false), '');
+    result = result.replaceAll(RegExp(r'\bpr=\d+\b', caseSensitive: false), '');
+
+    // Button/chip labels are visual-only and should never be spoken even if
+    // they end up in the text somehow (they're not, today - see speak()'s
+    // callers - but this is the one place that's guaranteed to run first).
+    result = result.replaceAll(RegExp(r'\bTAP TO MERGE UPDATE\b'), '');
+
+    // Dangling "Label:" left behind once the URL/target after it was
+    // stripped above (e.g. "Opened PR for review: " with nothing left).
+    result = result.replaceAll(RegExp(r':(?=\s*[.!?]|\s*$)', multiLine: true), '');
+
+    // Markdown links [text](url) -> just the visible text
+    result = result.replaceAllMapped(RegExp(r'\[([^\]]*)\]\([^)]*\)'), (m) => m.group(1) ?? '');
+
+    // Code fences and inline code
+    result = result.replaceAll(RegExp(r'```[\s\S]*?```'), '');
+    result = result.replaceAll('`', '');
+
+    // Headers, blockquotes, horizontal rules at line start
+    result = result.replaceAll(RegExp(r'^\s{0,3}#{1,6}\s*', multiLine: true), '');
+    result = result.replaceAll(RegExp(r'^\s{0,3}>\s*', multiLine: true), '');
+    result = result.replaceAll(RegExp(r'^\s*([-*_])\s*(\1\s*){2,}$', multiLine: true), '');
+
+    // Bullet and numbered list markers at line start
+    result = result.replaceAll(RegExp(r'^\s*[-*•]\s+', multiLine: true), '');
+    result = result.replaceAll(RegExp(r'^\s*\d+[.)]\s+', multiLine: true), '');
+
+    // Emphasis markers and box-drawing arrows
+    result = result.replaceAll(RegExp(r'\*\*|\*|__|_'), '');
+    result = result.replaceAll(RegExp(r'\s*[─→←↑↓↔↕➡⬅⬆⬇]\s*'), ' ');
+
+    // Excessive punctuation runs (!!!, ???, ....) collapse to a single mark
+    result = result.replaceAllMapped(RegExp(r'([!?.,;:])\1{1,}'), (m) => m.group(1)!);
+
+    return result.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
   Future<void> speak(String text) async {

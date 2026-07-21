@@ -175,6 +175,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   ringColor: controller.statusHudColor,
                   micVolume: controller.liveVolume,
                   onOpenNodeMap: () => _openNodeMap(controller),
+                  onlineNodes: controller.onlineNodeCount,
+                  totalNodes: controller.totalNodeCount,
                 ),
               )
             else ...[
@@ -200,6 +202,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTapMerge: () => SelfUpdateService.openMergeLink(
                         controller.pendingMergeLink!),
                     onOpenNodeMap: () => _openNodeMap(controller),
+                    onlineNodes: controller.onlineNodeCount,
+                    totalNodes: controller.totalNodeCount,
                   ),
                 ),
               if (controller.isListening)

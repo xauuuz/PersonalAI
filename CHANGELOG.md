@@ -12,6 +12,111 @@ add an entry here in the same pass.**
 
 ## Unreleased
 
+### Fixed
+
+- **Self-update pipeline was creating orphaned duplicate files instead of
+  editing the real shared code.** Two recent self-update runs (see
+  AGENT_LOG.md's last two entries) targeted `lib/services/voice_service
+  .dart` and `lib/services/api_service.dart` at the app root - these
+  aren't the real files (the actual app imports `package:jarvis_core`,
+  whose services live in `packages/jarvis_core/lib/services/`), so both
+  were 100% dead code, never imported anywhere. Worse, the voice_service
+  duplicate didn't even compile (`Target of URI doesn't exist`, `Undefined
+  class 'ChatMessage'`, four `Expected an identifier` syntax errors) -
+  `flutter analyze` on the root app was failing because of it, which would
+  have blocked CI's `flutter analyze` step (and therefore the build) on
+  the next push regardless of what else changed. Deleted both orphans;
+  `flutter analyze` is clean again. Root cause not addressed here - the
+  self-update workflow's file-selection step doesn't know about the
+  shared-package layout, so it can pick the wrong path again on a future
+  run; worth a follow-up to teach it the real service locations.
+
+### Fixed (n8n-side, no Flutter changes)
+
+- **Jarvis claimed vector memory "was never built" and 404s, while actually
+  recalling real memories in the same reply.** Root cause: "Jarvis Main
+  Chat"'s `Build Tools & Context` code node dumps the full text of
+  `CHANGELOG.md`/`AGENT_LOG.md` into the system prompt every turn (so it
+  can answer "what changed" questions), but nothing told the model that
+  text is a development LOG, not a live status feed - an old entry written
+  *before* the vector memory workflows existed ("both `/jarvis-memory/
+  store` and `/jarvis-memory/recall` 404'd when tested") got read as
+  current truth. Compounded by memory itself: once Jarvis gave that wrong
+  answer once, the wrong answer got stored and recalled as "relevant past
+  context" on the next similar question, reinforcing the mistake. Fixed in
+  three steps, each verified live against the real webhook:
+  1. `Recall Memory`'s result now also produces a `memoryStatusNote` -
+     computed fresh from this turn's actual recall call (`Array.isArray`
+     on the response, not just truthiness, so a real failure reads
+     differently from "call succeeded, nothing relevant found") - and
+     states plainly that finding real results proves the full
+     embed+Supabase+search pipeline works, not just that the webhook
+     responds.
+  2. The CHANGELOG/AGENT_LOG dump is now explicitly framed as historical -
+     told to never let it override a live signal (the status note above,
+     or the connected-APIs list) for "is X currently working" questions.
+  3. Recalled memory is now explicitly framed the same way (an old reply
+     can predate a fix) - the live signal always wins on conflict.
+  Also told the model not to try independently re-verifying vector memory
+  status with `fetch_url` - it did, against the recall endpoint, which
+  only accepts POST, and got back a confusing "not registered for GET"
+  error that made things worse rather than better. Retested end to end
+  after each step; final reply is now accurate and doesn't touch a tool:
+  "Yes. The vector memory system is online... I just recalled 5 relevant
+  memories from this conversation to confirm it." This is the first real
+  slice of the open "anti-hallucination fixes" work - the same stale-
+  context mechanism likely affects other "is X working" questions beyond
+  memory, not just this one instance.
+
+### Changed
+
+- **HUD circle now doubles as a permanent mini agent map.** Radiating
+  lines to small dot markers - one per agent, green = active, red = not -
+  sit around the circle at all times, capped at 10 dots so a large fleet
+  doesn't turn into visual noise (long-press still opens the full
+  `HudNodeMapScreen` for the real count). First pass wired this to a
+  combined agents+API-registry count with accent-colored (not red) offline
+  dots; corrected to agents only with true green/red after the fact.
+  Header (`HudAppBar`) redesigned to match: a
+  larger inline title+version ("J. MARK 1" + ".4.18", the version string
+  now drops its leading "v" and major-version digit so it reads as a
+  continuation of the title's trailing "1" - kept as the full "v1.4.18" on
+  the Windows build, since "J. MARK 2" doesn't end the same way and the
+  same trick there would misleadingly read as "2.4.18"). An earlier pass
+  of this same change also added a second header row of quick-access
+  icon buttons mirroring a design mockup literally; removed after
+  visually verifying it against a temporary web build and finding it
+  duplicated HomeScreen's own existing icon row one-for-one (the voice
+  toggle button, specifically, appeared twice with identical behavior).
+  Chat error messages (anything matching "Exception"/"Error"/"failed")
+  now render with their trailing detail - e.g. Dart's own
+  "(at character 1) ^" position marker - highlighted in the warning color
+  instead of the whole message reading as an ordinary reply, in both
+  `ChatBubble` and `TextFocusView` (which also skips the word-by-word
+  reveal animation for errors - they're reported plainly, not "spoken").
+
+### Fixed
+
+- **TTS was reading raw URLs, PR links, and webhook links aloud.** Root
+  cause: "Jarvis Self-Update" (n8n workflow `hcNq4YJZFF81cYR9`)'s "Respond
+  Success" node built its reply via plain string concatenation -
+  `'Opened PR for review: ' + html_url + ' — ' + summary + '\n\nTap to
+  merge: ' + webhookUrl` - raw log-style text, not personality-driven
+  prose, and self-update replies never go through Main Chat/DeepSeek at
+  all (`JarvisController.submitMessage` calls `SelfUpdateService
+  .requestChange` directly and speaks the raw response - see
+  jarvis_controller.dart's self-update branch), so there was no
+  personality layer to catch this even in principle. Rewrote the node to
+  a natural sentence ("I've opened a pull request. {summary} Tap to merge
+  when ready.") with both URLs moved to their own trailing lines instead
+  of inline - `SelfUpdateService.findMergeLink`'s regex still finds the
+  merge link there for the tap-to-merge chip. `VoiceService
+  .sanitizeForTTS` also gained: full URL removal already existed, now
+  additionally strips bare `pull/26`/`PR #26`/`pr=26` fragments and
+  cleans up any dangling `Label:` left behind once its target was
+  stripped - so even text a future workflow accidentally builds the same
+  way won't reach speech unsanitized.
+
 ### Added
 
 - **Core Jarvis is now the app's real entry point** (n8n-side only, no
@@ -35,6 +140,17 @@ add an entry here in the same pass.**
   NOT wired into Jarvis Self-Update's DeepSeek calls (expects clean JSON/
   file-selection output) or Core Jarvis's own intent classifier (needs
   strict JSON) - personality risks breaking either's parsing.
+- **Jarvis talks less now.** Added a strict response-brevity block to the
+  shared "Jarvis Personality" system prompt: no reading URLs/links/raw
+  data aloud, no listing everything found (lead with the single most
+  important point), 2-3 sentences max for routine replies, one line per
+  item for status reports, no "here is"/"I found"/"let me" throat-clearing,
+  multiple results get summarized rather than listed. `VoiceService
+  .sanitizeForTTS` (already the single choke point every `speak()` call
+  runs through) now also strips full URLs, markdown links/headers/code
+  fences/emphasis, bullet and numbered-list markers, and collapses runs of
+  repeated punctuation (`!!!` -> `!`) - previously it only stripped
+  emphasis markers, bullet dots, and box-drawing arrows.
 - **Known gap**: a legacy Node.js server at `/root/jarvis/index.js` on the
   VPS reportedly still has personality-related code of its own. It's not
   something this session can reach - no SSH/filesystem access exists here,
@@ -96,13 +212,35 @@ add an entry here in the same pass.**
   404'd when tested directly. That plan also assumed a "DeepSeek
   embeddings API", which doesn't exist (verified against
   api-docs.deepseek.com - DeepSeek only documents chat/completions); this
-  build uses OpenAI's `text-embedding-3-small` (1536-dim) instead, the
-  same vector size the original plan already assumed. Similarity search
-  uses a Postgres `match_memories` RPC function against pgvector, since
-  plain PostgREST can't express the `<=>` cosine-distance operator.
-  Still needs manual wiring into "Jarvis Main Chat" (workflow id
-  `TBanBbEw1TtLLoc8`) - instructions are in the sticky note, since I don't
-  have write access to edit that workflow directly.
+  build uses Google's `gemini-embedding-2` (1536-dim) instead, the same
+  vector size the original plan already assumed (OpenAI needs a paid
+  account with no meaningful free tier; DeepSeek has no embeddings
+  endpoint at all - verified against api-docs.deepseek.com). Similarity
+  search uses a Postgres `match_memories` RPC function against pgvector,
+  since plain PostgREST can't express the `<=>` cosine-distance operator.
+  Wired directly into "Jarvis Main Chat" (recall before the reply,
+  store after) with `onError: continueRegularOutput` on every memory call
+  so a memory-layer failure never breaks the actual chat reply.
+- **Vector memory, actually working end-to-end**: two separate bugs kept
+  recall silently returning nothing even after the above was wired in.
+  (1) Neither pre-existing Supabase credential actually supplied the
+  literal `apikey` header Supabase's Kong gateway requires (n8n never
+  exposes stored credential values, so this was undiagnosable without a
+  fresh key) - fixed by sending `apikey` + `Authorization: Bearer` as
+  literal headers built from a service_role key, on both `Insert Memory`
+  and `Search Memories`. (2) `memories_table.sql` created an `ivfflat`
+  approximate-search index with `lists = 100` - with a personal-memory
+  table that stays in the single/low-double digits of rows for a long
+  time, most of those 100 clusters are empty, so a query's nearest
+  cluster is frequently empty and `match_memories` silently returns zero
+  rows even though relevant memories exist (confirmed live: the identical
+  RPC call returned 5 rows for one query embedding and 0 for another).
+  Removed the index from the source file - a plain sequential scan with
+  exact cosine distance is fast enough up to tens of thousands of rows,
+  which this table won't reach for a long time. Anyone who already ran
+  the old `memories_table.sql` needs to drop the existing index manually
+  (one-time `DROP INDEX` in the Supabase SQL editor - see the file's
+  updated comment for the exact statement).
 - **Local network intelligence layer**: "scan my network" sweeps the
   current WiFi /24 for live hosts and fingerprints each against a fixed set
   of smart-home protocol ports (Hue, Kasa, Chromecast, Samsung Tizen, LG

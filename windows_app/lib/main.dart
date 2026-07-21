@@ -52,6 +52,9 @@ class _JarvisRootState extends State<JarvisRoot> {
   Future<void> _loadVersionLabel() async {
     final info = await PackageInfo.fromPlatform();
     if (!mounted) return;
+    // Kept as the full "v1.4.18" here (unlike the phone build) - "J. MARK 2"
+    // ends in "2", not "1", so dropping the major version number would make
+    // ".4.18" read as a misleading "2.4.18" continuation of the title.
     setState(() => _versionLabel = 'v${info.version}');
   }
 

@@ -17,6 +17,8 @@ class VoiceModeView extends StatelessWidget {
   final Color ringColor;
   final double micVolume;
   final VoidCallback onOpenNodeMap;
+  final int onlineNodes;
+  final int totalNodes;
 
   const VoiceModeView({
     super.key,
@@ -29,6 +31,8 @@ class VoiceModeView extends StatelessWidget {
     required this.ringColor,
     required this.micVolume,
     required this.onOpenNodeMap,
+    this.onlineNodes = 0,
+    this.totalNodes = 0,
   });
 
   String get _statusLabel {
@@ -53,6 +57,8 @@ class VoiceModeView extends StatelessWidget {
                 size: 260,
                 color: ringColor,
                 volume: micVolume,
+                onlineNodes: onlineNodes,
+                totalNodes: totalNodes,
               ),
             ),
           ),

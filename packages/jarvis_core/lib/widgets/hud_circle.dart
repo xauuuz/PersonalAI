@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../models/hud_mode.dart';
+import '../theme/hud_theme.dart';
 
 /// The core HUD element - "the circle IS the interface." One widget, five
 /// distinct animation characters driven by [mode]; [color] carries the
@@ -20,12 +21,20 @@ class HudCircle extends StatefulWidget {
   final double size;
   final double volume;
 
+  /// [onlineNodes] of [totalNodes] agents currently active - drives the
+  /// permanent radiating dot layer (green = active, red = not); see
+  /// JarvisController.onlineNodeCount/totalNodeCount.
+  final int onlineNodes;
+  final int totalNodes;
+
   const HudCircle({
     super.key,
     required this.mode,
     required this.color,
     this.size = 240,
     this.volume = 0,
+    this.onlineNodes = 0,
+    this.totalNodes = 0,
   });
 
   @override
@@ -122,6 +131,8 @@ class _HudCircleState extends State<HudCircle> with TickerProviderStateMixin {
                     mode: widget.mode,
                     color: animatedColor ?? widget.color,
                     volume: widget.volume.clamp(0.0, 1.0),
+                    onlineNodes: widget.onlineNodes,
+                    totalNodes: widget.totalNodes,
                   ),
                 );
               },
@@ -139,6 +150,8 @@ class _HudCirclePainter extends CustomPainter {
   final HudMode mode;
   final Color color;
   final double volume;
+  final int onlineNodes;
+  final int totalNodes;
 
   _HudCirclePainter({
     required this.rotation,
@@ -146,6 +159,8 @@ class _HudCirclePainter extends CustomPainter {
     required this.mode,
     required this.color,
     required this.volume,
+    this.onlineNodes = 0,
+    this.totalNodes = 0,
   });
 
   @override
@@ -162,6 +177,11 @@ class _HudCirclePainter extends CustomPainter {
       _ => color,
     };
 
+    // Permanent radar/node-map backdrop - the circle IS the network view now,
+    // not just a mode indicator. Drawn first so the functional mode layers
+    // (glow/rings/waveform/etc.) sit visually on top of it.
+    _paintNodeLinks(canvas, center, radius, drawColor);
+
     _paintGlow(canvas, center, radius, drawColor, active);
     _paintRings(canvas, center, radius, drawColor, active);
     _paintTicks(canvas, center, radius, drawColor);
@@ -173,6 +193,39 @@ class _HudCirclePainter extends CustomPainter {
     }
 
     _paintCore(canvas, center, radius, drawColor, active);
+  }
+
+  /// Radiating lines out to small node markers - one per agent, the circle
+  /// doubles as a miniature always-on view of the agent fleet (more agents,
+  /// more dots), the same underlying data HudNodeMapScreen shows full-screen
+  /// on long-press. Green = active/working, red = inactive/not working -
+  /// not the current mode color, so a dot's meaning never gets muddled with
+  /// the circle's own state. Capped at 10 dots regardless of [totalNodes]
+  /// so a large fleet doesn't turn this into visual noise; the full count
+  /// is still one long-press away in the real node map.
+  void _paintNodeLinks(Canvas canvas, Offset center, double radius, Color c) {
+    if (totalNodes <= 0) return;
+    const displayCap = 10;
+    final shown = min(totalNodes, displayCap);
+    const goldenAngle = 2.399963; // ~137.5°, gives an even non-uniform scatter
+    final linePaint = Paint()..strokeWidth = 1;
+    final dotPaint = Paint();
+    for (int i = 0; i < shown; i++) {
+      final online = i < onlineNodes;
+      final angle = i * goldenAngle;
+      // Deterministic per-index jitter so dots land at varying distances
+      // rather than a perfectly uniform ring, matching a scanned/organic feel.
+      final reach = radius + 22 + 46 * ((sin(i * 12.9898) + 1) / 2);
+      final start = Offset(center.dx + (radius - 8) * cos(angle), center.dy + (radius - 8) * sin(angle));
+      final end = Offset(center.dx + reach * cos(angle), center.dy + reach * sin(angle));
+      final dotColor = online ? HudColors.success : HudColors.danger;
+
+      linePaint.color = dotColor.withValues(alpha: online ? 0.4 : 0.22);
+      canvas.drawLine(start, end, linePaint);
+
+      dotPaint.color = dotColor.withValues(alpha: online ? 0.95 : 0.6);
+      canvas.drawCircle(end, online ? 3.4 : 2.6, dotPaint);
+    }
   }
 
   void _paintGlow(Canvas canvas, Offset center, double radius, Color c, bool active) {
@@ -289,5 +342,7 @@ class _HudCirclePainter extends CustomPainter {
       oldDelegate.pulse != pulse ||
       oldDelegate.mode != mode ||
       oldDelegate.color != color ||
-      oldDelegate.volume != volume;
+      oldDelegate.volume != volume ||
+      oldDelegate.onlineNodes != onlineNodes ||
+      oldDelegate.totalNodes != totalNodes;
 }

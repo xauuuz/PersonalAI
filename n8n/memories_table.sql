@@ -20,7 +20,19 @@ create table memories (
   created_at timestamptz default now()
 );
 
-create index on memories using ivfflat (embedding vector_cosine_ops) with (lists = 100);
+-- No approximate-search index (ivfflat/hnsw) here on purpose. IVFFlat
+-- partitions rows into `lists` clusters and, by default, only probes the
+-- single nearest cluster - with `lists = 100` and a personal-memory table
+-- that stays in the low thousands of rows for a long time, most clusters
+-- are empty or near-empty, so a query's nearest cluster is very often
+-- empty and match_memories silently returns zero rows even though
+-- relevant memories exist (confirmed live: same call returned 5 rows for
+-- one query embedding and 0 for another). A plain sequential scan with
+-- exact cosine distance is fast enough up to tens of thousands of rows,
+-- which this table won't reach for a long time. Revisit only if the table
+-- grows large enough that seq-scan latency actually becomes a problem -
+-- then re-add ivfflat/hnsw with `lists` sized to the real row count
+-- (roughly rows/1000, never a fixed 100) and set `probes` > 1 at query time.
 
 -- Cosine-similarity search, called via Supabase's RPC endpoint
 -- (POST /rest/v1/rpc/match_memories) since plain PostgREST can't express

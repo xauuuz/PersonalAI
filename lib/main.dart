@@ -64,7 +64,12 @@ class _JarvisRootState extends State<JarvisRoot> {
   Future<void> _loadVersionLabel() async {
     final info = await PackageInfo.fromPlatform();
     if (!mounted) return;
-    setState(() => _versionLabel = 'v${info.version}');
+    // Dropped the leading "v" and major version number on purpose - shown
+    // right after the "J. MARK 1" title, ".4.18" reads as a continuation of
+    // that trailing "1" (matching the design), not a standalone version tag.
+    final version = info.version;
+    final dot = version.indexOf('.');
+    setState(() => _versionLabel = dot >= 0 ? version.substring(dot) : version);
   }
 
   @override

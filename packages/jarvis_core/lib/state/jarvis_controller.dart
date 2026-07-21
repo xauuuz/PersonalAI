@@ -89,6 +89,11 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
   List<AgentWorkflow> agents = [];
   List<ApiEntry> apiEntries = [];
 
+  /// Feeds HudCircle's permanent radiating dot layer - one dot per agent
+  /// (green = active, red = not), more agents means more dots.
+  int get totalNodeCount => agents.length;
+  int get onlineNodeCount => agents.where((a) => a.active).length;
+
   bool serverOnline = false;
   DateTime? lastAction;
   bool isListening = false;

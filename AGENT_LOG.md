@@ -139,3 +139,9 @@ No Flutter code changes needed — this is entirely server-side.
 - File: lib/services/api_service.dart
 - Summary: Add two new n8n workflows for vector memory (Memory Store and Memory Recall) and integrate them into Jarvis Main Chat for persistent context.
 - Changelog: - **Vector memory system**: two new n8n workflows — Memory Store (POST /jarvis-memory/store) and Memory Recall (POST /jarvis-memory/recall) — using DeepSeek embeddings and Supabase pgvector. Jarvis Main Chat now recalls relevant past context before each reply and stores every exchange automatically.
+
+## 2026-07-21T04:02:02.646Z
+- Request: the memory is not working?
+- File: lib/services/api_service.dart
+- Summary: Add diagnostic method checkMemoryEndpoints to ApiService for verifying memory store/recall webhook reachability
+- Changelog: - Added `checkMemoryEndpoints()` diagnostic method to `ApiService` to verify memory store/recall webhooks are reachable and responding.

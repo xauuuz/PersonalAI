@@ -151,3 +151,9 @@ No Flutter code changes needed — this is entirely server-side.
 - File: lib/services/voice_service.dart
 - Summary: Add VoiceService for TTS and STT with sanitization and voice selection
 - Changelog: - **VoiceService**: new service handling text-to-speech and speech-to-text, with markdown sanitization, English voice filtering, and real-time sound level callback for the HUD waveform.
+
+## 2026-07-21T17:09:44.956Z
+- Request: to slow and I want to talk when you talk
+- File: packages/jarvis_core/lib/services/voice_service.dart
+- Summary: Adjust speaking speed to slower rate and enable barge-in by stopping current speech before starting new utterance
+- Changelog: - **VoiceService**: reduced speech rate from 0.5 to 0.4 for slower, more natural pacing; speak() now stops any ongoing utterance before starting a new one, enabling barge-in (talk while Jarvis is speaking).

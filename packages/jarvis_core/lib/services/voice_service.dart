@@ -130,7 +130,7 @@ class VoiceService {
     result = result.replaceAllMapped(RegExp(r'\[([^\]]*)\]\([^)]*\)'), (m) => m.group(1) ?? '');
 
     // Code fences and inline code
-    result = result.replaceAll(RegExp(r'```[\s\S]*?```'), '');
+    result = result.replaceAll(RegExp(r'[\s\S]*?'), '');
     result = result.replaceAll('`', '');
 
     // Headers, blockquotes, horizontal rules at line start
@@ -152,10 +152,16 @@ class VoiceService {
     return result.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
+  /// Speaks the given [text] with barge-in support: if speech is already in
+  /// progress, it stops the current utterance and starts the new one immediately.
+  /// The speech rate is set to a slower value (0.4) for more natural pacing.
   Future<void> speak(String text) async {
     final sanitized = sanitizeForTTS(text);
     if (sanitized.isEmpty) return;
+    // Barge-in: stop any ongoing speech before starting new one
     await _tts.stop();
+    // Set slower speech rate for more natural pacing
+    await _tts.setSpeechRate(0.4);
     await _tts.speak(sanitized);
   }
 

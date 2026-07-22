@@ -157,3 +157,9 @@ No Flutter code changes needed — this is entirely server-side.
 - File: packages/jarvis_core/lib/services/voice_service.dart
 - Summary: Adjust speaking speed to slower rate and enable barge-in by stopping current speech before starting new utterance
 - Changelog: - **VoiceService**: reduced speech rate from 0.5 to 0.4 for slower, more natural pacing; speak() now stops any ongoing utterance before starting a new one, enabling barge-in (talk while Jarvis is speaking).
+
+## 2026-07-22T04:06:13.897Z
+- Request: vector memory is offline, turn it on
+- File: packages/jarvis_core/lib/services/api_service.dart
+- Summary: Add memory toggle and re-enable logic to ApiService
+- Changelog: - **Vector memory endpoints now have a client-side toggle.** `ApiService` gained `setMemoryEnabled(bool)` and `isMemoryEnabled` so the app can turn memory on/off without changing n8n workflows. `checkMemoryEndpoints()` respects the toggle and returns a clear message when disabled.

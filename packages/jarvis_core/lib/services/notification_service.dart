@@ -47,23 +47,8 @@ class NotificationService {
   }
 
   Future<void> notify({required String title, required String body}) async {
-    try {
-      await _plugin.show(
-        DateTime.now().millisecondsSinceEpoch ~/ 1000,
-        title,
-        body,
-        const NotificationDetails(
-          android: AndroidNotificationDetails(
-            _channelId,
-            _channelName,
-            importance: Importance.high,
-            priority: Priority.high,
-          ),
-          windows: WindowsNotificationDetails(),
-        ),
-      );
-    } catch (e) {
-      debugPrint('Local notification failed: $e');
-    }
+    // Notification sending is disabled per user request.
+    // No local notification will be shown.
+    debugPrint('Notification suppressed: $title - $body');
   }
 }

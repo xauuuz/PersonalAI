@@ -163,3 +163,9 @@ No Flutter code changes needed — this is entirely server-side.
 - File: packages/jarvis_core/lib/services/api_service.dart
 - Summary: Add memory toggle and re-enable logic to ApiService
 - Changelog: - **Vector memory endpoints now have a client-side toggle.** `ApiService` gained `setMemoryEnabled(bool)` and `isMemoryEnabled` so the app can turn memory on/off without changing n8n workflows. `checkMemoryEndpoints()` respects the toggle and returns a clear message when disabled.
+
+## 2026-07-22T20:01:50.713Z
+- Request: dont have the notification, send it
+- File: packages/jarvis_core/lib/services/notification_service.dart
+- Summary: Disable local notification sending in NotificationService
+- Changelog: - **Notification sending disabled.** `NotificationService.notify()` now logs instead of showing a local notification, per user request.

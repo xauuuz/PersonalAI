@@ -23,6 +23,12 @@ class ApiService {
 
   final http.Client _client;
 
+  /// Whether the vector memory endpoints are enabled. Defaults to true.
+  bool _memoryEnabled = true;
+
+  /// Returns the current memory enabled state.
+  bool get isMemoryEnabled => _memoryEnabled;
+
   ApiService({http.Client? client}) : _client = client ?? http.Client();
 
   /// Returns true if [baseUrl] does not contain the default n8n server IP.
@@ -105,6 +111,48 @@ class ApiService {
 
   /// Returns a short version label for display purposes.
   static String shortVersionLabel() => 'v1';
+
+  /// Enables or disables the vector memory endpoints.
+  void setMemoryEnabled(bool enabled) {
+    _memoryEnabled = enabled;
+  }
+
+  /// Checks if the vector memory endpoints are reachable and returns a
+  /// diagnostic message. Returns null on success, or an error string.
+  Future<String?> checkMemoryEndpoints() async {
+    if (!_memoryEnabled) {
+      return 'Vector memory is disabled. Call setMemoryEnabled(true) to enable.';
+    }
+    try {
+      // Test store endpoint with a minimal payload
+      final storeRes = await _client
+          .post(
+            Uri.parse('$baseUrl/jarvis-memory-store'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'role': 'user', 'content': 'ping'}),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (storeRes.statusCode < 200 || storeRes.statusCode >= 300) {
+        return 'Memory store returned ${storeRes.statusCode}: ${storeRes.body}';
+      }
+
+      // Test recall endpoint
+      final recallRes = await _client
+          .post(
+            Uri.parse('$baseUrl/jarvis-memory-recall'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'query': 'ping', 'limit': 1}),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (recallRes.statusCode < 200 || recallRes.statusCode >= 300) {
+        return 'Memory recall returned ${recallRes.statusCode}: ${recallRes.body}';
+      }
+
+      return null; // both endpoints healthy
+    } catch (e) {
+      return e.toString();
+    }
+  }
 
   void dispose() => _client.close();
 }

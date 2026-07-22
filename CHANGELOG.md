@@ -12,6 +12,112 @@ add an entry here in the same pass.**
 
 ## Unreleased
 
+### Changed
+
+- **Command's agent dots dropped their labels; tap one for details
+  instead.** `ReactorCore`'s agent nodes no longer draw a name (or the old
+  chip/border) - just a glowing dot in the agent's status color (green/
+  yellow/red/grey), matching "more agents = more dots, color = status."
+  Tapping a dot (hit-tested against the same per-frame orbit position the
+  painter uses, via new `kReactorOrbitRadiusFactor`/`kReactorAgentTapRadius`
+  shared constants) opens a new `AgentDetailSheet` bottom sheet with the
+  agent's name, status, last-updated time, and workflow ID - wired into
+  both `TextFocusView` and `VoiceModeView`, the two places `ReactorCore`
+  is embedded.
+
+- **No more bottom nav - Command/Plan/Build now switch by what you say.**
+  Removed `MainNavShell` and the persistent Command/Plan/Build tabs
+  entirely, along with the one-way `creatorModeUnlocked` unlock they
+  gated. New `ScreenIntentService` detects three kinds of phrasing -
+  "let's build something"/"build me a..." → Build, "show my plan"/"plan a
+  workflow" → Plan, "go back"/bare "command" → back to Command - checked
+  as a short-circuiting navigation action (skips that screen's own chat/
+  generate/decompose call for that submission) at the top of Command's
+  `submitMessage` and of Plan/Build's own submit handlers, so it works
+  from voice or text on any of the three screens. A screen's own keyword
+  matching while already there (e.g. "build me a login screen" typed on
+  Build) is treated as real content, not a redundant navigation, via a
+  `target != own surface` check. New `AppSurfaceShell` replaces the
+  PageView/nav-bar shell with an `AnimatedSwitcher` that dissolves the
+  outgoing screen into the incoming one (fade + slight scale) - no
+  swipe gesture, no buttons. `JarvisController.currentSurface` always
+  starts on `AppSurface.command` and nothing here is persisted, per spec.
+
+### Fixed
+
+- **"Core Jarvis" was silently skipping the Jarvis Personality voice for
+  two of its three routes.** The router classifies every message as
+  chat/task/search; only "chat" ever reached "Jarvis Main Chat" (the only
+  place DeepSeek + Personality were wired in). "task" (self-update) and
+  "search" (Tavily) responded directly with raw/templated text - a flat
+  "Title: url" list for search results, an unvoiced pass-through for
+  self-update - bypassing personality entirely whenever the classifier
+  picked either of those. Added a shared personality-voicing pass (`Get
+  Personality` → `Voice Response` → `Call DeepSeek (Voice)` → `Extract
+  Voiced Reply`) that both bypass branches now flow through before
+  responding, so every reply is in character regardless of which branch
+  handled it. "chat" is untouched - it already gets personality internally
+  via its own `Get Personality` call, so it isn't re-voiced. Verified live:
+  a search-classified message ("what's the latest on Artemis right now")
+  now comes back in Jarvis's voice instead of a bare link list.
+
+### Changed
+
+- **Closer-to-the-movie JARVIS voice.** The old auto-suggest heuristic
+  only matched a voice literally named "male," which real TTS engines
+  almost never do (they use a person's name instead) - so it silently
+  never fired on real devices. Broadened `JarvisController`'s name-matching
+  to common male voice names across Android/Windows/iOS engines (George,
+  Ryan, Daniel, David, Mark, etc.), and widened the fallback cascade: GB
+  male → any GB → US male → any male → any English → system default
+  (previously it fell straight from "GB male" to "any GB," which could
+  land on a female GB voice, and had no story at all for devices with no
+  British voices installed). Default pitch nudged from 1.0 to 0.9 for a
+  calmer, more authoritative read. `VoicePickerSheet` now badges voices
+  matching the new `JarvisController.looksJarvisLike()` with a star and
+  sorts them to the top, so there's still no bundled "movie JARVIS" voice,
+  but the closest available one is now both auto-selected and easy to find
+  by hand.
+
+- **Build screen redesigned: Creator Mode now has a real conversation
+  before it writes anything.** Previously, typing a request generated code
+  immediately - wrong per the design spec, and with no way for Jarvis to
+  ask what it didn't know. Now:
+  - Default state is just the bare holo cylinder - no modules, no file
+    panel.
+  - Every message goes through the "Jarvis Creator Agent" n8n webhook
+    (`/jarvis-creator`, repurposed - see below) as a clarifying
+    conversation, rendered as chat bubbles above the input bar (same
+    `ChatBubble`/`ChatMessage` widgets as Command's full-conversation
+    view). Jarvis asks up to ~2 focused questions (framework, key
+    features, anything ambiguous) before it has enough context.
+  - Once ready, Jarvis says something like "Got it. Building now.," the
+    relevant module chips (Code/Data/Security - only the ones actually
+    needed) fly in around the cylinder (`CreatorCore` now takes a
+    `modules` list instead of always showing all three), the cylinder
+    turns WORKING (yellow), and the file panel slides up from the bottom
+    to show generation - reusing the existing `/jarvis-build/generate`
+    call and line-highlight reveal, just gated behind the conversation
+    now instead of firing on every keystroke-adjacent submit. Cylinder
+    turns APPLIED (green) when done, ERROR (red) on failure - all local
+    `CoreState` on this screen now, not the app-wide status, since it
+    tracks this specific build's lifecycle.
+  - The "+" toolbar button opens a manual module-picker dialog
+    (`_ModulePickerDialog`) as an explicit override - not part of the
+    default flow, no network call, just adds/removes chips directly.
+  - Removed the previous "silent thinking partner" pulse-observation
+    behavior (`CreatorObservation`/`hasObservation`) - the redesigned
+    conversational flow replaces it entirely rather than coexisting with
+    it on the same endpoint. New `CreatorConversationResult` model
+    (`{ready, message, summary, modules}`) and
+    `CreatorAgentService.converse()` replace the old
+    `CreatorObservation`/`observe()`.
+  - N8n side: "Jarvis Creator Agent" workflow's `Build Prompt`/`Parse
+    Response` nodes rewritten for the new `{conversation, currentFiles}`
+    → `{phase, message, summary, modules}` contract; same webhook path,
+    same DeepSeek credential (Claude still pending an Anthropic key, as
+    before).
+
 ### Fixed
 
 - **The previous push's CI build was silently failing, so no new release

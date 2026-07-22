@@ -49,9 +49,7 @@ class JarvisRoot extends StatefulWidget {
 }
 
 class _JarvisRootState extends State<JarvisRoot> {
-  final _pageController = PageController();
   final _updateService = UpdateService();
-  int _page = 0;
   bool _booted = false;
   String _versionLabel = '';
 
@@ -70,12 +68,6 @@ class _JarvisRootState extends State<JarvisRoot> {
     final version = info.version;
     final dot = version.indexOf('.');
     setState(() => _versionLabel = dot >= 0 ? version.substring(dot) : version);
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
   }
 
   Future<void> _checkForUpdate() async {
@@ -210,17 +202,12 @@ class _JarvisRootState extends State<JarvisRoot> {
         onTitleTap: () => _showMoreMenu(context),
         onToggleVoice: controller.toggleVoiceOnlyMode,
         voiceOnlyMode: controller.voiceOnlyMode,
-        onToggleConversationView: (_page == 0 && !controller.voiceOnlyMode)
+        onToggleConversationView: (controller.currentSurface == AppSurface.command && !controller.voiceOnlyMode)
             ? controller.toggleShowFullConversation
             : null,
         showingFullConversation: controller.showFullConversation,
       ),
-      body: MainNavShell(
-        pageController: _pageController,
-        currentPage: _page,
-        onPageChanged: (i) => setState(() => _page = i),
-        unlocked: controller.creatorModeUnlocked,
-      ),
+      body: AppSurfaceShell(surface: controller.currentSurface),
     );
   }
 }

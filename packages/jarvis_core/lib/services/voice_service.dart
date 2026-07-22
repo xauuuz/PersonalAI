@@ -48,7 +48,11 @@ class VoiceService {
     _tts.setErrorHandler((_) => onSpeechComplete?.call());
 
     await _tts.setSpeechRate(0.5);
-    await _tts.setPitch(1.0);
+    // Slightly below the engine's neutral pitch (1.0) for a calmer, more
+    // authoritative read, closer to the movie JARVIS - a bigger shift than
+    // this tends to distort synthesis on most engines, so this is deliberately
+    // subtle.
+    await _tts.setPitch(0.9);
     await _tts.setVolume(1.0);
   }
 

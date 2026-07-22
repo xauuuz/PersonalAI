@@ -38,8 +38,6 @@ class JarvisRoot extends StatefulWidget {
 }
 
 class _JarvisRootState extends State<JarvisRoot> {
-  final _pageController = PageController();
-  int _page = 0;
   bool _booted = false;
   String _versionLabel = '';
 
@@ -56,12 +54,6 @@ class _JarvisRootState extends State<JarvisRoot> {
     // ends in "2", not "1", so dropping the major version number would make
     // ".4.18" read as a misleading "2.4.18" continuation of the title.
     setState(() => _versionLabel = 'v${info.version}');
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
   }
 
   void _showMoreMenu(BuildContext context) {
@@ -113,17 +105,12 @@ class _JarvisRootState extends State<JarvisRoot> {
         onTitleTap: () => _showMoreMenu(context),
         onToggleVoice: controller.toggleVoiceOnlyMode,
         voiceOnlyMode: controller.voiceOnlyMode,
-        onToggleConversationView: (_page == 0 && !controller.voiceOnlyMode)
+        onToggleConversationView: (controller.currentSurface == AppSurface.command && !controller.voiceOnlyMode)
             ? controller.toggleShowFullConversation
             : null,
         showingFullConversation: controller.showFullConversation,
       ),
-      body: MainNavShell(
-        pageController: _pageController,
-        currentPage: _page,
-        onPageChanged: (i) => setState(() => _page = i),
-        unlocked: controller.creatorModeUnlocked,
-      ),
+      body: AppSurfaceShell(surface: controller.currentSurface),
     );
   }
 }

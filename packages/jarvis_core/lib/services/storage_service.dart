@@ -12,7 +12,6 @@ class StorageService {
   static const _dismissedJobIdsKey = 'jarvis_dismissed_job_ids';
   static const _responseCacheKey = 'jarvis_response_cache';
   static const _responseCacheLimit = 10;
-  static const _creatorModeUnlockedKey = 'jarvis_creator_mode_unlocked';
 
   Future<List<ChatMessage>> loadHistory() async {
     final prefs = await SharedPreferences.getInstance();
@@ -105,19 +104,6 @@ class StorageService {
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_responseCacheKey, jsonEncode(entries));
-  }
-
-  /// Plan/Build stay hidden from the bottom nav until the user has asked
-  /// Jarvis to build or plan something once, in any phrasing - persisted so
-  /// it doesn't re-hide on the next app launch.
-  Future<bool> getCreatorModeUnlocked() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_creatorModeUnlockedKey) ?? false;
-  }
-
-  Future<void> setCreatorModeUnlocked() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_creatorModeUnlockedKey, true);
   }
 
   Future<List<Map<String, String>>> _loadResponseCache() async {

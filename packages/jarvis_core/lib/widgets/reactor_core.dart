@@ -11,23 +11,29 @@ import '../theme/hud_theme.dart';
 /// elliptical orbits, each connected back to the core by a pulsing cyan
 /// line. Built from scratch with CustomPainter (not a reuse/restyle of the
 /// old HudCircle widget) specifically so every layer - rings, scan line,
-/// orbits, pulses, node labels - is drawn by hand for full control over the
-/// reactor's own animation, rather than composed from Flutter's built-in
-/// shape widgets.
+/// orbits, pulses - is drawn by hand for full control over the reactor's
+/// own animation, rather than composed from Flutter's built-in shape
+/// widgets.
 ///
 /// The core's color IS its status - see [CoreState] - cyan/READY,
 /// yellow/WORKING, green/APPLIED, red/ERROR. There is no separate status
 /// badge anywhere on this widget by design.
+///
+/// Agent nodes carry no text of their own - just a glowing dot in the
+/// agent's status color (green/yellow/red/grey). Tap one to see its details
+/// via [onAgentTap] rather than reading a label off the core itself.
 class ReactorCore extends StatefulWidget {
   final CoreState coreState;
   final List<OrbitalAgent> agents;
   final double size;
+  final ValueChanged<OrbitalAgent>? onAgentTap;
 
   const ReactorCore({
     super.key,
     required this.coreState,
     required this.agents,
     this.size = 320,
+    this.onAgentTap,
   });
 
   @override
@@ -49,32 +55,63 @@ class _ReactorCoreState extends State<ReactorCore> with SingleTickerProviderStat
     super.dispose();
   }
 
+  void _handleTapUp(TapUpDetails details) {
+    final onTap = widget.onAgentTap;
+    if (onTap == null || widget.agents.isEmpty) return;
+
+    final center = Offset(widget.size / 2, widget.size / 2);
+    final orbitRadius = widget.size * kReactorOrbitRadiusFactor;
+    final t = _loop.value;
+
+    OrbitalAgent? hit;
+    var bestDist = double.infinity;
+    for (final agent in widget.agents) {
+      final dist = (agent.positionAt(t, center, orbitRadius) - details.localPosition).distance;
+      // Tap target is deliberately larger than the visible dot - a dot this
+      // small is hard to hit precisely, especially while it's drifting.
+      if (dist <= kReactorAgentTapRadius && dist < bestDist) {
+        hit = agent;
+        bestDist = dist;
+      }
+    }
+    if (hit != null) onTap(hit);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: widget.size,
-      height: widget.size,
-      child: TweenAnimationBuilder<Color?>(
-        tween: ColorTween(end: widget.coreState.color),
-        duration: const Duration(milliseconds: 500),
-        builder: (context, animatedColor, _) {
-          return AnimatedBuilder(
-            animation: _loop,
-            builder: (context, __) {
-              return CustomPaint(
-                painter: _ReactorPainter(
-                  t: _loop.value,
-                  coreColor: animatedColor ?? widget.coreState.color,
-                  agents: widget.agents,
-                ),
-              );
-            },
-          );
-        },
+    return GestureDetector(
+      onTapUp: _handleTapUp,
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: widget.coreState.color),
+          duration: const Duration(milliseconds: 500),
+          builder: (context, animatedColor, _) {
+            return AnimatedBuilder(
+              animation: _loop,
+              builder: (context, __) {
+                return CustomPaint(
+                  painter: _ReactorPainter(
+                    t: _loop.value,
+                    coreColor: animatedColor ?? widget.coreState.color,
+                    agents: widget.agents,
+                  ),
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
 }
+
+/// Shared between the painter and the tap hit-test so they can never drift
+/// out of sync with each other.
+const double kReactorOrbitRadiusFactor = 0.40;
+const double kReactorAgentDotRadius = 6.0;
+const double kReactorAgentTapRadius = 18.0;
 
 class _ReactorPainter extends CustomPainter {
   final double t;
@@ -87,7 +124,7 @@ class _ReactorPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     final coreRadius = size.width * 0.13;
-    final orbitRadius = size.width * 0.40;
+    final orbitRadius = size.width * kReactorOrbitRadiusFactor;
 
     _paintAmbientGlow(canvas, center, coreRadius);
     _paintOrbitGuides(canvas, center, orbitRadius);
@@ -253,41 +290,30 @@ class _ReactorPainter extends CustomPainter {
     }
   }
 
-  /// Each agent as a labeled circle with a status dot - name below, dot at
-  /// the node's upper-right, drifting along its own elliptical path.
+  /// Each agent is just a glowing dot in its status color - no chip, no
+  /// label. More agents means more dots; color alone (green/yellow/red/
+  /// grey) carries the status. Tap one (see [ReactorCore._handleTapUp]) to
+  /// read its name and details in a bottom sheet instead.
   void _paintAgentNodes(Canvas canvas, Offset center, double orbitRadius) {
-    const nodeRadius = 13.0;
     for (final agent in agents) {
       final pos = agent.positionAt(t, center, orbitRadius);
+      final color = agent.status.color;
 
-      final fill = Paint()..color = HudColors.surfaceElevated;
-      final border = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = HudColors.accent.withValues(alpha: 0.7);
-      canvas.drawCircle(pos, nodeRadius, fill);
-      canvas.drawCircle(pos, nodeRadius, border);
+      final glow = Paint()
+        ..shader = RadialGradient(
+          colors: [color.withValues(alpha: 0.6), color.withValues(alpha: 0)],
+        ).createShader(Rect.fromCircle(center: pos, radius: kReactorAgentDotRadius * 2.4));
+      canvas.drawCircle(pos, kReactorAgentDotRadius * 2.4, glow);
 
-      final dotPos = pos + const Offset(nodeRadius * 0.72, -nodeRadius * 0.72);
-      canvas.drawCircle(dotPos, 4, Paint()..color = agent.status.color);
+      canvas.drawCircle(pos, kReactorAgentDotRadius, Paint()..color = color);
       canvas.drawCircle(
-        dotPos,
-        4,
+        pos,
+        kReactorAgentDotRadius,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1
-          ..color = HudColors.surfaceElevated,
+          ..color = Colors.white.withValues(alpha: 0.55),
       );
-
-      final label = agent.workflow.name.length > 14
-          ? '${agent.workflow.name.substring(0, 13)}…'
-          : agent.workflow.name;
-      final tp = TextPainter(
-        text: TextSpan(text: label, style: HudTextStyles.label.copyWith(fontSize: 8.5)),
-        textDirection: TextDirection.ltr,
-        textAlign: TextAlign.center,
-      )..layout(maxWidth: 70);
-      tp.paint(canvas, pos + Offset(-tp.width / 2, nodeRadius + 4));
     }
   }
 

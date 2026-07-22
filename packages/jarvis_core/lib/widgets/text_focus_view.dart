@@ -7,6 +7,7 @@ import '../models/chat_message.dart';
 import '../models/core_state.dart';
 import '../models/orbital_agent.dart';
 import '../theme/hud_theme.dart';
+import 'agent_detail_sheet.dart';
 import 'error_highlight_text.dart';
 import 'reactor_core.dart';
 
@@ -58,6 +59,7 @@ class TextFocusView extends StatelessWidget {
                 coreState: coreState,
                 size: 280,
                 agents: OrbitalAgent.fromWorkflows(agents),
+                onAgentTap: (agent) => AgentDetailSheet.show(context, agent),
               ),
             ),
           ),

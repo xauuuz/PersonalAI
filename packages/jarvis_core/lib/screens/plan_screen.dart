@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/app_surface.dart';
 import '../models/plan_node.dart';
 import '../services/plan_service.dart';
+import '../services/screen_intent_service.dart';
 import '../state/jarvis_controller.dart';
 import '../theme/hud_theme.dart';
 
@@ -31,6 +33,17 @@ class _PlanScreenState extends State<PlanScreen> {
 
   Future<void> _submit(String text) async {
     if (text.trim().isEmpty || _busy) return;
+
+    // A plan-keyword match here is real content ("plan a workflow that...")
+    // - only "go back"/"build" are actually navigation while already on
+    // this screen.
+    final target = ScreenIntentService.detectTarget(text);
+    if (target != null && target != AppSurface.plan) {
+      _textController.clear();
+      context.read<JarvisController>().goToSurface(target);
+      return;
+    }
+
     _textController.clear();
     setState(() {
       _busy = true;

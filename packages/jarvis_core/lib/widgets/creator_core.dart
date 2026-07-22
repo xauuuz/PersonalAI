@@ -1,144 +1,122 @@
 import 'package:flutter/material.dart';
 
 import '../models/core_state.dart';
-import '../models/creator_observation.dart';
 import '../theme/hud_theme.dart';
 import 'holo_cylinder.dart';
 
-/// Build's hero visual: the holo cylinder with three fixed labeled modules
-/// (Code/Data/Security) dotted-connected to it, and the core state spelled
-/// out below in text (READY/WORKING/APPLIED/ERROR) - matching the design
-/// reference image, which shows a color AND a text label together on this
-/// screen specifically (Command's reactor relies on color alone).
-///
-/// When the Creator Agent has something to say, [observation] adds a soft
-/// pulse ring around the cylinder plus one line of text underneath the
-/// state label - never a dialog or badge, since it's meant to read as a
-/// quiet aside, not an alert.
-class CreatorCore extends StatefulWidget {
+/// Build's hero visual: the holo cylinder, bare by default. Only the
+/// module chips named in [modules] fly in around it (each flies in once,
+/// the first time it appears in the list - not on every rebuild), dotted-
+/// connected, matching the "clean by default, modules arrive once Jarvis
+/// knows what it's building" flow. Core state is spelled out below in
+/// text (READY/WORKING/APPLIED/ERROR) alongside its color, matching the
+/// design reference image for this screen specifically.
+class CreatorCore extends StatelessWidget {
   final CoreState coreState;
-  final CreatorObservation observation;
+  final List<String> modules;
   final double width;
   final double height;
 
   const CreatorCore({
     super.key,
     required this.coreState,
-    this.observation = CreatorObservation.none,
+    this.modules = const [],
     this.width = 320,
     this.height = 340,
   });
 
-  @override
-  State<CreatorCore> createState() => _CreatorCoreState();
-}
-
-class _CreatorCoreState extends State<CreatorCore> with SingleTickerProviderStateMixin {
-  late final AnimationController _pulseController = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 2),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _pulseController.dispose();
-    super.dispose();
-  }
+  static const Map<String, _ModuleSpec> _specs = {
+    'code': _ModuleSpec(icon: Icons.code, label: 'Code', alignment: Alignment(0.92, -0.9), target: Offset(0.92, 0.08)),
+    'data': _ModuleSpec(icon: Icons.storage_rounded, label: 'Data', alignment: Alignment(-1.0, 0.1), target: Offset(0.08, 0.48)),
+    'security': _ModuleSpec(icon: Icons.shield_outlined, label: 'Security', alignment: Alignment(0.85, 0.78), target: Offset(0.85, 0.80)),
+  };
 
   @override
   Widget build(BuildContext context) {
-    final width = widget.width;
-    final height = widget.height;
-    final coreState = widget.coreState;
-    final observation = widget.observation;
     final cylinderW = width * 0.5;
     final cylinderH = height * 0.72;
+    final active = modules.where(_specs.containsKey).toList();
     return SizedBox(
       width: width,
       height: height,
       child: Stack(
         alignment: Alignment.center,
         children: [
-          CustomPaint(
-            size: Size(width, height),
-            painter: _ConnectorPainter(color: coreState.color),
-          ),
-          if (observation.hasObservation)
-            AnimatedBuilder(
-              animation: _pulseController,
-              builder: (context, _) => CustomPaint(
-                size: Size(cylinderW * 1.6, cylinderH * 1.3),
-                painter: _PulsePainter(color: observation.type.color, t: _pulseController.value),
+          if (active.isNotEmpty)
+            CustomPaint(
+              size: Size(width, height),
+              painter: _ConnectorPainter(
+                color: coreState.color,
+                targets: [for (final key in active) _specs[key]!.target],
               ),
             ),
           Align(
             alignment: const Alignment(0, -0.08),
             child: HoloCylinder(width: cylinderW, height: cylinderH),
           ),
+          for (final key in active)
+            Align(
+              key: ValueKey(key),
+              alignment: _specs[key]!.alignment,
+              child: _ModuleChipEntrance(spec: _specs[key]!),
+            ),
           Positioned(
-            top: height * 0.02,
-            right: width * 0.04,
-            child: const _ModuleChip(icon: Icons.code, label: 'Code'),
-          ),
-          Positioned(
-            left: 0,
-            top: height * 0.42,
-            child: const _ModuleChip(icon: Icons.storage_rounded, label: 'Data'),
-          ),
-          Positioned(
-            right: width * 0.06,
-            bottom: height * 0.14,
-            child: const _ModuleChip(icon: Icons.shield_outlined, label: 'Security'),
-          ),
-          Positioned(
-            bottom: observation.hasObservation ? 20 : 0,
+            bottom: 0,
             child: Text(
               coreState.name.toUpperCase(),
               style: HudTextStyles.label.copyWith(color: coreState.color, fontSize: 13, letterSpacing: 3),
             ),
           ),
-          if (observation.hasObservation)
-            Positioned(
-              bottom: 0,
-              left: 8,
-              right: 8,
-              child: Text(
-                observation.observation,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: HudTextStyles.mono.copyWith(color: observation.type.color, fontSize: 11),
-              ),
-            ),
         ],
       ),
     );
   }
 }
 
-/// A single ring expanding outward and fading out, looping - the "silent
-/// pulse" the Creator Agent uses to draw the eye without interrupting.
-class _PulsePainter extends CustomPainter {
-  final Color color;
-  final double t;
-  _PulsePainter({required this.color, required this.t});
+class _ModuleSpec {
+  final IconData icon;
+  final String label;
+  final Alignment alignment;
+  final Offset target;
+  const _ModuleSpec({required this.icon, required this.label, required this.alignment, required this.target});
+}
+
+/// Scales and fades a module chip in once, the moment it's first built -
+/// [ValueKey] on the parent [Align] means a chip that was already showing
+/// keeps its own element (and thus its already-finished animation) rather
+/// than restarting when the module list changes.
+class _ModuleChipEntrance extends StatefulWidget {
+  final _ModuleSpec spec;
+  const _ModuleChipEntrance({required this.spec});
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final maxRadius = size.shortestSide / 2;
-    final radius = maxRadius * (0.5 + t * 0.5);
-    final opacity = (1 - t).clamp(0.0, 1.0) * 0.5;
-    final paint = Paint()
-      ..color = color.withValues(alpha: opacity)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    canvas.drawCircle(center, radius, paint);
+  State<_ModuleChipEntrance> createState() => _ModuleChipEntranceState();
+}
+
+class _ModuleChipEntranceState extends State<_ModuleChipEntrance> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  )..forward();
+  late final Animation<double> _scale = CurvedAnimation(parent: _controller, curve: Curves.easeOutBack);
+  late final Animation<double> _fade = CurvedAnimation(parent: _controller, curve: const Interval(0, 0.6));
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
-  bool shouldRepaint(covariant _PulsePainter oldDelegate) =>
-      oldDelegate.t != t || oldDelegate.color != color;
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _fade,
+      child: ScaleTransition(
+        scale: _scale,
+        child: _ModuleChip(icon: widget.spec.icon, label: widget.spec.label),
+      ),
+    );
+  }
 }
 
 class _ModuleChip extends StatelessWidget {
@@ -167,25 +145,21 @@ class _ModuleChip extends StatelessWidget {
   }
 }
 
-/// Faint dotted lines from each module's fixed position toward the
-/// cylinder's center - purely decorative, matching the reference image.
+/// Faint dotted lines from each active module's position toward the
+/// cylinder's center - purely decorative.
 class _ConnectorPainter extends CustomPainter {
   final Color color;
-  _ConnectorPainter({required this.color});
+  final List<Offset> targets;
+  _ConnectorPainter({required this.color, required this.targets});
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height * 0.42);
-    final targets = [
-      Offset(size.width * 0.92, size.height * 0.08), // Code
-      Offset(size.width * 0.08, size.height * 0.48), // Data
-      Offset(size.width * 0.85, size.height * 0.80), // Security
-    ];
     final paint = Paint()
       ..color = color.withValues(alpha: 0.35)
       ..strokeWidth = 1;
-    for (final target in targets) {
-      _drawDottedLine(canvas, target, center, paint);
+    for (final t in targets) {
+      _drawDottedLine(canvas, Offset(t.dx * size.width, t.dy * size.height), center, paint);
     }
   }
 
@@ -204,5 +178,6 @@ class _ConnectorPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ConnectorPainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(covariant _ConnectorPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.targets.length != targets.length;
 }

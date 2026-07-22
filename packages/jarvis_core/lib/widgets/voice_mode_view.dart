@@ -4,6 +4,7 @@ import '../models/agent_workflow.dart';
 import '../models/core_state.dart';
 import '../models/orbital_agent.dart';
 import '../theme/hud_theme.dart';
+import 'agent_detail_sheet.dart';
 import 'reactor_core.dart';
 
 /// Fullscreen, text-free voice HUD: the reactor core reacting to Jarvis
@@ -59,6 +60,7 @@ class VoiceModeView extends StatelessWidget {
                 coreState: coreState,
                 size: 300,
                 agents: OrbitalAgent.fromWorkflows(agents),
+                onAgentTap: (agent) => AgentDetailSheet.show(context, agent),
               ),
             ),
           ),

@@ -2,19 +2,28 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
+import '../models/app_surface.dart';
 import '../models/build_file.dart';
-import '../models/creator_observation.dart';
+import '../models/chat_message.dart';
+import '../models/core_state.dart';
 import '../services/build_service.dart';
 import '../services/creator_agent_service.dart';
+import '../services/screen_intent_service.dart';
 import '../state/jarvis_controller.dart';
 import '../theme/hud_theme.dart';
+import '../widgets/chat_bubble.dart';
 import '../widgets/creator_core.dart';
 
-/// Build: Creator Mode. Speak or type what to create, Jarvis generates
-/// file content live in the right-hand panel (left half in landscape,
-/// below in portrait). New lines highlight cyan as they appear; tap a
-/// line to edit it. Done deploys - opens a real PR with the primary file.
+/// Build: Creator Mode. Default state is just the bare cylinder - no
+/// modules, no file panel. The user speaks or types what they want built,
+/// and every message first goes through a short clarifying conversation
+/// with the Creator Agent (same chat-bubble UI as Command's full
+/// conversation view) until it has enough context. Only once Jarvis says
+/// it's ready do the relevant module chips fly in, the cylinder turns
+/// WORKING, and the file panel slides up to show generation live. Done
+/// deploys - opens a real PR with the primary file.
 class BuildScreen extends StatefulWidget {
   const BuildScreen({super.key});
 
@@ -23,41 +32,101 @@ class BuildScreen extends StatefulWidget {
 }
 
 class _BuildScreenState extends State<BuildScreen> {
+  static const _uuid = Uuid();
+
   final _buildService = BuildService();
   final _creatorAgent = CreatorAgentService();
   final _textController = TextEditingController();
+  final _scrollController = ScrollController();
+
+  final List<ChatMessage> _conversation = [];
   final List<BuildFile> _files = [];
   final List<List<BuildFile>> _undoStack = [];
+  List<String> _modules = [];
+  CoreState _coreState = CoreState.ready;
   int _activeFile = 0;
   Set<int> _highlightedLines = {};
   Timer? _highlightTimer;
-  Timer? _observationTimer;
   String _summary = '';
   bool _busy = false;
   String? _deployMessage;
-  CreatorObservation _observation = CreatorObservation.none;
 
   @override
   void dispose() {
     _textController.dispose();
+    _scrollController.dispose();
     _highlightTimer?.cancel();
-    _observationTimer?.cancel();
     super.dispose();
   }
 
   List<BuildFile> _snapshot() => [for (final f in _files) BuildFile(name: f.name, content: f.content)];
 
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  void _say(String text, MessageSender sender) {
+    setState(() => _conversation.add(ChatMessage(id: _uuid.v4(), text: text, sender: sender, timestamp: DateTime.now())));
+    _scrollToBottom();
+  }
+
+  /// Every message goes through the Creator Agent's clarifying conversation
+  /// first - only once it reports `ready` does actual generation start.
+  /// This handles both the first build request and later follow-ups
+  /// ("also add a logout button") uniformly, since either can legitimately
+  /// need another clarifying question or go straight to building.
   Future<void> _submit(String text) async {
     if (text.trim().isEmpty || _busy) return;
+
+    // A build-keyword match here is real content ("build me a login
+    // screen") - only "go back"/"plan" are actually navigation while
+    // already on this screen.
+    final target = ScreenIntentService.detectTarget(text);
+    if (target != null && target != AppSurface.build) {
+      _textController.clear();
+      context.read<JarvisController>().goToSurface(target);
+      return;
+    }
+
     _textController.clear();
-    final before = _snapshot();
+    _say(text, MessageSender.user);
     setState(() {
       _busy = true;
       _deployMessage = null;
     });
-    unawaited(_observeQuietly(text, before));
     try {
-      final result = await _buildService.generate(text, _files);
+      final result = await _creatorAgent.converse(conversation: _conversation, currentFiles: _files);
+      _say(
+        result.message.isNotEmpty
+            ? result.message
+            : (result.ready ? 'Got it. Building now.' : "Tell me a bit more about what you'd like to build."),
+        MessageSender.jarvis,
+      );
+      if (result.ready) {
+        await _build(result.summary.isNotEmpty ? result.summary : text, result.modules);
+      }
+    } catch (e) {
+      _say("Something went wrong reaching the Creator Agent: $e", MessageSender.jarvis);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _build(String command, List<String> modules) async {
+    final before = _snapshot();
+    setState(() {
+      _modules = modules;
+      _coreState = CoreState.working;
+    });
+    try {
+      final result = await _buildService.generate(command, _files);
       setState(() {
         _undoStack.add(before);
         _summary = result.summary.isNotEmpty ? result.summary : _summary;
@@ -72,33 +141,11 @@ class _BuildScreenState extends State<BuildScreen> {
           }
         }
         _highlightNewLines();
+        _coreState = CoreState.applied;
       });
     } catch (e) {
-      setState(() => _summary = 'Generate failed: $e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  /// The Creator Agent is a silent observer, not part of the build flow -
-  /// it runs alongside generate() rather than blocking it, and a failure
-  /// here (network, timeout, no observation) is swallowed rather than
-  /// surfaced, since it only ever adds commentary, never errors.
-  Future<void> _observeQuietly(String text, List<BuildFile> filesAtSubmit) async {
-    try {
-      final result = await _creatorAgent.observe(
-        userMessage: text,
-        projectContext: _summary,
-        currentFiles: filesAtSubmit,
-      );
-      if (!mounted || !result.hasObservation) return;
-      _observationTimer?.cancel();
-      setState(() => _observation = result);
-      _observationTimer = Timer(const Duration(seconds: 9), () {
-        if (mounted) setState(() => _observation = CreatorObservation.none);
-      });
-    } catch (_) {
-      // Silent thinking partner - never surfaces its own failures.
+      setState(() => _coreState = CoreState.error);
+      _say('Build failed: $e', MessageSender.jarvis);
     }
   }
 
@@ -170,12 +217,28 @@ class _BuildScreenState extends State<BuildScreen> {
     }
   }
 
+  Future<void> _pickModules() async {
+    final current = Set<String>.from(_modules);
+    final picked = await showDialog<Set<String>>(
+      context: context,
+      builder: (context) => _ModulePickerDialog(selected: current),
+    );
+    if (picked != null) setState(() => _modules = picked.toList());
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<JarvisController>();
+    final showPanel = _coreState != CoreState.ready || _files.isNotEmpty;
     return Column(
       children: [
-        _Toolbar(busy: _busy, canUndo: _undoStack.isNotEmpty, onUndo: _undo, onDone: _deploy),
+        _Toolbar(
+          busy: _busy,
+          canUndo: _undoStack.isNotEmpty,
+          onUndo: _undo,
+          onDone: _deploy,
+          onAddModule: _pickModules,
+        ),
         if (_deployMessage != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -185,38 +248,68 @@ class _BuildScreenState extends State<BuildScreen> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final wide = constraints.maxWidth > constraints.maxHeight;
-              final core = Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Center(
-                  child: CreatorCore(coreState: controller.coreState, observation: _observation),
-                ),
+              final left = Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Center(child: CreatorCore(coreState: _coreState, modules: _modules)),
+                  ),
+                  if (_conversation.isNotEmpty)
+                    Expanded(
+                      child: ListView.builder(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        itemCount: _conversation.length,
+                        itemBuilder: (context, i) => ChatBubble(message: _conversation[i]),
+                      ),
+                    ),
+                ],
               );
-              final panel = _FilePanel(
-                files: _files,
-                activeIndex: _activeFile,
-                highlightedLines: _highlightedLines,
-                onSelectFile: (i) => setState(() => _activeFile = i),
-                onEditLine: _editLine,
+              final panel = AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                transitionBuilder: (child, anim) => SlideTransition(
+                  position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero).animate(anim),
+                  child: FadeTransition(opacity: anim, child: child),
+                ),
+                child: showPanel
+                    ? _FilePanel(
+                        key: const ValueKey('panel'),
+                        files: _files,
+                        activeIndex: _activeFile,
+                        highlightedLines: _highlightedLines,
+                        onSelectFile: (i) => setState(() => _activeFile = i),
+                        onEditLine: _editLine,
+                      )
+                    : const SizedBox.shrink(key: ValueKey('empty')),
               );
               if (wide) {
                 return Row(
                   children: [
-                    Expanded(child: core),
-                    Expanded(child: panel),
+                    Expanded(child: left),
+                    if (showPanel) Expanded(child: panel),
                   ],
                 );
               }
-              return SingleChildScrollView(
-                child: Column(
-                  children: [
-                    core,
-                    SizedBox(height: 360, child: panel),
-                  ],
-                ),
+              return Column(
+                children: [
+                  Expanded(child: left),
+                  if (showPanel) SizedBox(height: 320, child: panel),
+                ],
               );
             },
           ),
         ),
+        if (_busy)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                _coreState == CoreState.working ? 'BUILDING...' : 'THINKING...',
+                style: HudTextStyles.label.copyWith(color: HudColors.accentBright, fontSize: 10),
+              ),
+            ),
+          ),
         Container(
           padding: EdgeInsets.fromLTRB(12, 10, 12, 10 + MediaQuery.of(context).padding.bottom),
           decoration: const BoxDecoration(
@@ -241,10 +334,10 @@ class _BuildScreenState extends State<BuildScreen> {
                     style: HudTextStyles.body,
                     cursorColor: HudColors.accent,
                     enabled: !_busy,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       border: InputBorder.none,
-                      hintText: 'Speak or type what to create...',
-                      hintStyle: TextStyle(color: HudColors.textSecondary),
+                      hintText: _conversation.isEmpty ? 'Speak or type what to create...' : 'Reply...',
+                      hintStyle: const TextStyle(color: HudColors.textSecondary),
                     ),
                     onSubmitted: _submit,
                     textInputAction: TextInputAction.send,
@@ -269,8 +362,15 @@ class _Toolbar extends StatelessWidget {
   final bool canUndo;
   final VoidCallback onUndo;
   final VoidCallback onDone;
+  final VoidCallback onAddModule;
 
-  const _Toolbar({required this.busy, required this.canUndo, required this.onUndo, required this.onDone});
+  const _Toolbar({
+    required this.busy,
+    required this.canUndo,
+    required this.onUndo,
+    required this.onDone,
+    required this.onAddModule,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -290,7 +390,12 @@ class _Toolbar extends StatelessWidget {
             ),
             child: Text('CREATOR MODE', style: HudTextStyles.label.copyWith(color: HudColors.accentBright, fontSize: 9)),
           ),
-          const SizedBox(width: 8),
+          IconButton(
+            onPressed: onAddModule,
+            icon: const Icon(Icons.add_circle_outline, size: 20),
+            color: HudColors.textSecondary,
+            tooltip: 'Add module manually',
+          ),
           IconButton(
             onPressed: canUndo && !busy ? onUndo : null,
             icon: const Icon(Icons.undo, size: 20),
@@ -313,6 +418,51 @@ class _Toolbar extends StatelessWidget {
   }
 }
 
+/// The "+" button's manual override - not the default flow, which reaches
+/// `ready` through conversation. Purely local UI state, no network call.
+class _ModulePickerDialog extends StatefulWidget {
+  final Set<String> selected;
+  const _ModulePickerDialog({required this.selected});
+
+  @override
+  State<_ModulePickerDialog> createState() => _ModulePickerDialogState();
+}
+
+class _ModulePickerDialogState extends State<_ModulePickerDialog> {
+  late final Set<String> _picked = Set.from(widget.selected);
+
+  static const _options = [
+    (key: 'code', label: 'Code', icon: Icons.code),
+    (key: 'data', label: 'Data', icon: Icons.storage_rounded),
+    (key: 'security', label: 'Security', icon: Icons.shield_outlined),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: HudColors.surfaceElevated,
+      title: Text('Add module', style: HudTextStyles.body),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final opt in _options)
+            CheckboxListTile(
+              value: _picked.contains(opt.key),
+              onChanged: (v) => setState(() => v == true ? _picked.add(opt.key) : _picked.remove(opt.key)),
+              secondary: Icon(opt.icon, color: HudColors.accentBright),
+              title: Text(opt.label, style: HudTextStyles.body),
+              activeColor: HudColors.accent,
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('CANCEL')),
+        TextButton(onPressed: () => Navigator.pop(context, _picked), child: const Text('APPLY')),
+      ],
+    );
+  }
+}
+
 class _FilePanel extends StatelessWidget {
   final List<BuildFile> files;
   final int activeIndex;
@@ -321,6 +471,7 @@ class _FilePanel extends StatelessWidget {
   final ValueChanged<int> onEditLine;
 
   const _FilePanel({
+    super.key,
     required this.files,
     required this.activeIndex,
     required this.highlightedLines,
@@ -332,8 +483,7 @@ class _FilePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     if (files.isEmpty) {
       return Center(
-        child: Text('No files yet - describe what to build below.',
-            style: HudTextStyles.mono, textAlign: TextAlign.center),
+        child: Text('Generating...', style: HudTextStyles.mono, textAlign: TextAlign.center),
       );
     }
     final active = files[activeIndex];

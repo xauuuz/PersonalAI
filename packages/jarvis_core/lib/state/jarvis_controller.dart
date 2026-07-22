@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../models/agent_workflow.dart';
 import '../models/api_entry.dart';
+import '../models/app_surface.dart';
 import '../models/approval_request.dart';
 import '../models/briefing.dart';
 import '../models/chat_message.dart';
@@ -16,7 +17,6 @@ import '../services/api_service.dart';
 import '../services/approval_service.dart';
 import '../services/briefing_intent_service.dart';
 import '../services/briefing_service.dart';
-import '../services/creator_mode_intent_service.dart';
 import '../services/device_control_service.dart';
 import '../services/music_service.dart';
 import '../services/network_intent_service.dart';
@@ -24,6 +24,7 @@ import '../services/network_registry_service.dart';
 import '../services/network_scanner_service.dart';
 import '../services/notification_service.dart';
 import '../services/push_notification_handler.dart';
+import '../services/screen_intent_service.dart';
 import '../services/self_update_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
@@ -119,11 +120,18 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// Plan/Build stay out of the bottom nav (Command is the only surface)
-  /// until the user has asked Jarvis to build or plan something once, in
-  /// any phrasing - see CreatorModeIntentService. Persisted so it doesn't
-  /// re-hide on the next launch. One-way: once unlocked, stays unlocked.
-  bool creatorModeUnlocked = false;
+  /// There is no nav bar and no manual switching - which of Command/Plan/
+  /// Build is showing is driven entirely by what the user says or types
+  /// (see ScreenIntentService), checked as a side effect at the top of
+  /// submitMessage and of Plan/Build's own submit handlers. Always starts
+  /// on Command; nothing here is persisted across launches.
+  AppSurface currentSurface = AppSurface.command;
+
+  void goToSurface(AppSurface surface) {
+    if (currentSurface == surface) return;
+    currentSurface = surface;
+    notifyListeners();
+  }
 
   String liveTranscript = '';
 
@@ -276,7 +284,6 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
 
     messages.addAll(await _storage.loadHistory());
     lastAction = await _storage.getLastAction();
-    creatorModeUnlocked = await _storage.getCreatorModeUnlocked();
 
     await _notifications.init();
     await _push.init();
@@ -346,19 +353,45 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
 
   bool _isEnglish(Map<String, String> v) => _normalizedLocale(v).startsWith('en');
 
+  /// First-name hints for male TTS voices across the engines this app
+  /// actually ships on (Android's Google/Samsung TTS, Windows SAPI/neural
+  /// voices, iOS/macOS). A bare "male" tag is the exception, not the rule -
+  /// most engines just give the voice a person's name, so without these the
+  /// old heuristic silently never matched on real devices.
+  static const List<String> _maleNameHints = [
+    'male', 'george', 'ryan', 'daniel', 'arthur', 'brian', 'oliver', 'guy',
+    'mark', 'david', 'james', 'thomas', 'william', 'henry', 'liam',
+  ];
+
+  bool looksJarvisLike(Map<String, String> v) => _isEnGb(v) && _looksMale(v);
+
+  bool _isEnGb(Map<String, String> v) => _normalizedLocale(v) == 'en-gb';
+  bool _isEnUs(Map<String, String> v) => _normalizedLocale(v) == 'en-us';
+
+  bool _looksMale(Map<String, String> v) {
+    final name = (v['name'] ?? '').toLowerCase();
+    if (name.contains('female')) return false;
+    return _maleNameHints.any(name.contains);
+  }
+
   /// Best-effort pick of an on-device voice closest to the movie JARVIS:
-  /// a British-English male voice. Falls back to any en-GB voice, then any
-  /// English voice, then null (system default).
+  /// a calm, measured British-English male voice (Paul Bettany's read).
+  /// System TTS engines can't clone that voice, so this is a cascade of
+  /// "closest available" - GB male, then any GB, then US male (most
+  /// devices at least have a male US voice even with no GB pack
+  /// installed), then any male, then any English, then system default.
   Map<String, String>? _suggestJarvisVoice() {
-    bool isEnGb(Map<String, String> v) => _normalizedLocale(v) == 'en-gb';
+    final gbMale = availableVoices.where((v) => _isEnGb(v) && _looksMale(v));
+    if (gbMale.isNotEmpty) return gbMale.first;
 
-    final male = availableVoices.where(
-      (v) => isEnGb(v) && (v['name'] ?? '').toLowerCase().contains('male'),
-    );
-    if (male.isNotEmpty) return male.first;
-
-    final anyGb = availableVoices.where(isEnGb);
+    final anyGb = availableVoices.where(_isEnGb);
     if (anyGb.isNotEmpty) return anyGb.first;
+
+    final usMale = availableVoices.where((v) => _isEnUs(v) && _looksMale(v));
+    if (usMale.isNotEmpty) return usMale.first;
+
+    final anyMale = availableVoices.where(_looksMale);
+    if (anyMale.isNotEmpty) return anyMale.first;
 
     final anyEnglish = availableVoices.where(_isEnglish);
     if (anyEnglish.isNotEmpty) return anyEnglish.first;
@@ -443,12 +476,13 @@ class JarvisController extends ChangeNotifier with WidgetsBindingObserver {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
 
-    // Unlocking Plan/Build is a side effect, not a bypass - the message
-    // still goes to normal chat handling below either way.
-    if (!creatorModeUnlocked && CreatorModeIntentService.looksLikeBuildOrPlanRequest(trimmed)) {
-      creatorModeUnlocked = true;
-      unawaited(_storage.setCreatorModeUnlocked());
-      notifyListeners();
+    // Screen switching is a pure navigation action, not a chat message -
+    // "let's build something" should move to Build, not also get sent to
+    // DeepSeek as something to reply to.
+    final target = ScreenIntentService.detectTarget(trimmed);
+    if (target != null) {
+      goToSurface(target);
+      return;
     }
 
     // "What's my day?" bypasses the general chat backend entirely - it goes

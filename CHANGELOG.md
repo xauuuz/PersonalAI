@@ -12,6 +12,20 @@ add an entry here in the same pass.**
 
 ## Unreleased
 
+### Fixed
+
+- **The previous push's CI build was silently failing, so no new release
+  ever got cut and the app correctly (if confusingly) reported "up to
+  date."** `flutter analyze` on CI (which floats to whatever is current
+  on the stable channel, no version pin) had moved to Flutter 3.44.7,
+  where `ReorderableListView`'s `onReorder` is deprecated in favor of
+  `onReorderItem` (which pre-adjusts `newIndex` for the removed item,
+  so the old manual `if (newIndex > oldIndex) newIndex--` is no longer
+  needed) - `plan_screen.dart` still used `onReorder`. My local SDK was
+  3.35.5, old enough to predate the deprecation entirely, so this never
+  showed up locally; upgraded local Flutter to match CI's 3.44.7 to
+  close that gap going forward.
+
 ### Changed
 
 - **Long-term memory now classifies what it remembers, not just logs it.**

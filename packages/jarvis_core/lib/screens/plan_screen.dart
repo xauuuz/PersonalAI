@@ -168,9 +168,8 @@ class _PlanScreenState extends State<PlanScreen> {
               : ReorderableListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                   itemCount: _nodes.length,
-                  onReorder: (oldIndex, newIndex) {
+                  onReorderItem: (oldIndex, newIndex) {
                     setState(() {
-                      if (newIndex > oldIndex) newIndex--;
                       final item = _nodes.removeAt(oldIndex);
                       _nodes.insert(newIndex, item);
                     });

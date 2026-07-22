@@ -163,3 +163,9 @@ No Flutter code changes needed — this is entirely server-side.
 - File: packages/jarvis_core/lib/services/api_service.dart
 - Summary: Add memory toggle and re-enable logic to ApiService
 - Changelog: - **Vector memory endpoints now have a client-side toggle.** `ApiService` gained `setMemoryEnabled(bool)` and `isMemoryEnabled` so the app can turn memory on/off without changing n8n workflows. `checkMemoryEndpoints()` respects the toggle and returns a clear message when disabled.
+
+## 2026-07-22T20:01:08.649Z
+- Request: network scan failed: FormatException: Unexpected end of input (at character1)
+- File: packages/jarvis_core/lib/services/network_scanner_service.dart
+- Summary: Fix FormatException in network scanner by ensuring SSDP response parsing handles empty input gracefully
+- Changelog: - Fixed FormatException in network scanner when SSDP response contains empty input; added robust JSON/string parsing guards.

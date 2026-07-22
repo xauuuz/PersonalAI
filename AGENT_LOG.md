@@ -163,3 +163,9 @@ No Flutter code changes needed — this is entirely server-side.
 - File: packages/jarvis_core/lib/services/api_service.dart
 - Summary: Add memory toggle and re-enable logic to ApiService
 - Changelog: - **Vector memory endpoints now have a client-side toggle.** `ApiService` gained `setMemoryEnabled(bool)` and `isMemoryEnabled` so the app can turn memory on/off without changing n8n workflows. `checkMemoryEndpoints()` respects the toggle and returns a clear message when disabled.
+
+## 2026-07-22T17:56:21.701Z
+- Request: build
+- File: packages/jarvis_core/lib/screens/build_screen.dart
+- Summary: Build screen redesigned: Creator Mode now has a real conversation before it writes anything.
+- Changelog: Build screen redesigned: Creator Mode now has a real conversation before it writes anything.

@@ -163,3 +163,9 @@ No Flutter code changes needed — this is entirely server-side.
 - File: packages/jarvis_core/lib/services/api_service.dart
 - Summary: Add memory toggle and re-enable logic to ApiService
 - Changelog: - **Vector memory endpoints now have a client-side toggle.** `ApiService` gained `setMemoryEnabled(bool)` and `isMemoryEnabled` so the app can turn memory on/off without changing n8n workflows. `checkMemoryEndpoints()` respects the toggle and returns a clear message when disabled.
+
+## 2026-07-22T17:56:52.964Z
+- Request: build
+- File: packages/jarvis_core/lib/screens/build_screen.dart
+- Summary: Build screen redesigned: Creator Mode now has a real conversation before it writes anything.
+- Changelog: - **Build screen redesigned: Creator Mode now has a real conversation before it writes anything.** Previously, typing a request generated code immediately - wrong per the design spec, and with no way for Jarvis to ask what it didn't know. Now: default state is just the bare holo cylinder - no modules, no file panel. Every message goes through the Creator Agent as a clarifying conversation, rendered as chat bubbles above the input bar. Once ready, Jarvis says something like "Got it. Building now.," the relevant module chips fly in, the cylinder turns WORKING, and the file panel slides up to show generation. The "+" toolbar button opens a manual module-picker dialog as an explicit override. Removed the previous "silent thinking partner" pulse-observation behavior - the redesigned conversational flow replaces it entirely.

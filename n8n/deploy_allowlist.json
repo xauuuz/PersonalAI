@@ -1,0 +1,4 @@
+{
+  "_comment": "Script paths the 'Jarvis Deploy' n8n workflow (n8n/jarvis-deploy.md) is allowed to `pm2 start`. Edit this file only via a human-reviewed PR - that review IS the deploy gate. Adding a path here and merging it is what lets Jarvis start that specific script; nothing else does. Paths are relative, matched exactly against the incoming script_path.",
+  "allowed_scripts": []
+}

@@ -1,0 +1,153 @@
+{
+  "name": "Jarvis Deploy",
+  "nodes": [
+    {
+      "id": "jd-notes",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [0, -340],
+      "parameters": {
+        "width": 480,
+        "height": 320,
+        "content": "## Jarvis Deploy\nPOST /jarvis-deploy  { agent_name, script_path, action }\naction: start | stop | restart. Header required: X-Deploy-Token.\n\nMy tooling's own safety check would not let me create this workflow\nlive via the n8n API (Execute Command = remote shell execution on the\nVPS, blocked even with the allowlist gate below), so this file is here\nfor Paulo to import by hand (n8n UI -> Workflows -> Import from File)\nor paste via the API himself once he's ready.\n\nNo SSH - n8n already runs on the VPS, so this shells out to pm2\ndirectly via Execute Command.\n\nDeploy gate: stop/restart work on any already-registered agent_name\nfreely. start ONLY works if script_path is already listed in\nn8n/deploy_allowlist.json in the repo - that file is only ever edited\nvia a human-reviewed PR (same as self-update), so getting new code onto\nthis VPS always has exactly one human checkpoint: merging the PR that\nadds its path to the allowlist. Everything after that (starting,\nstopping, restarting a script already on the allowlist) is autonomous.\n\nBefore importing: replace REPLACE_WITH_SECRET in 'Validate & Sanitize'\nwith a real random token, and set the same value as the X-Deploy-Token\nheader on every caller (e.g. the Jarvis Agent Protocol workflow).\n\nagent_name/script_path are validated against a strict allowlist regex\n(and script_path against path traversal) before ever touching a shell\nstring - this node runs arbitrary commands, that validation is not\noptional."
+      }
+    },
+    {
+      "id": "jd-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "jarvis-deploy-trigger",
+      "parameters": { "httpMethod": "POST", "path": "jarvis-deploy", "responseMode": "responseNode", "options": {} }
+    },
+    {
+      "id": "jd-validate",
+      "name": "Validate & Sanitize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0],
+      "parameters": {
+        "jsCode": "const SECRET = 'REPLACE_WITH_SECRET';\nconst headers = $json.headers || {};\nconst token = headers['x-deploy-token'] || headers['X-Deploy-Token'];\nif (token !== SECRET) {\n  return [{ json: { ok: false, error: 'Unauthorized', statusCode: 401 } }];\n}\n\nconst body = $json.body || {};\nconst action = String(body.action || '').toLowerCase();\nconst agentName = String(body.agent_name || '');\nconst scriptPath = String(body.script_path || '');\n\nif (!['start', 'stop', 'restart'].includes(action)) {\n  return [{ json: { ok: false, error: 'action must be start, stop, or restart', statusCode: 400 } }];\n}\nif (!/^[a-zA-Z0-9_-]{1,64}$/.test(agentName)) {\n  return [{ json: { ok: false, error: 'agent_name must match ^[a-zA-Z0-9_-]{1,64}$', statusCode: 400 } }];\n}\n\nif (action === 'stop') {\n  return [{ json: { ok: true, action, agentName, needsAllowlistCheck: false, command: 'pm2 stop \"' + agentName + '\"' } }];\n}\nif (action === 'restart') {\n  return [{ json: { ok: true, action, agentName, needsAllowlistCheck: false, command: 'pm2 restart \"' + agentName + '\"' } }];\n}\n\nif (!/^[a-zA-Z0-9_.\\-\\/]{1,256}$/.test(scriptPath) || scriptPath.includes('..')) {\n  return [{ json: { ok: false, error: 'script_path invalid or missing', statusCode: 400 } }];\n}\nreturn [{ json: { ok: true, action, agentName, scriptPath, needsAllowlistCheck: true } }];"
+      }
+    },
+    {
+      "id": "jd-if-valid",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [440, 0],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [ { "leftValue": "={{ $json.ok }}", "rightValue": true, "operator": { "type": "boolean", "operation": "equals" } } ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "jd-if-allowlist",
+      "name": "Needs Allowlist?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, -80],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [ { "leftValue": "={{ $json.needsAllowlistCheck }}", "rightValue": true, "operator": { "type": "boolean", "operation": "equals" } } ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "jd-fetch-allowlist",
+      "name": "Fetch Allowlist",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [880, -160],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/xauuuz/PersonalAI/contents/n8n/deploy_allowlist.json",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "options": {}
+      },
+      "credentials": { "githubApi": { "id": "p5UUXA8tJlFmo40I", "name": "GitHub account" } },
+      "continueOnFail": true
+    },
+    {
+      "id": "jd-check-allowlist",
+      "name": "Check Allowlist",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, -160],
+      "parameters": {
+        "jsCode": "let allowed = [];\ntry {\n  const decoded = Buffer.from($json.content || '', 'base64').toString('utf-8');\n  const parsed = JSON.parse(decoded);\n  allowed = Array.isArray(parsed.allowed_scripts) ? parsed.allowed_scripts : [];\n} catch (e) {}\nconst v = $('Validate & Sanitize').item.json;\nif (!allowed.includes(v.scriptPath)) {\n  return [{ json: { ok: false, error: 'script_path is not on the deploy allowlist - merge a PR adding it to n8n/deploy_allowlist.json first', statusCode: 403 } }];\n}\nconst interpreter = v.scriptPath.endsWith('.py') ? ' --interpreter python3' : '';\nconst command = 'pm2 start \"' + v.scriptPath + '\" --name \"' + v.agentName + '\"' + interpreter + ' --update-env';\nreturn [{ json: { ok: true, action: v.action, agentName: v.agentName, command } }];"
+      }
+    },
+    {
+      "id": "jd-if-allowlist-ok",
+      "name": "Allowlist OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1320, -160],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [ { "leftValue": "={{ $json.ok }}", "rightValue": true, "operator": { "type": "boolean", "operation": "equals" } } ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "jd-exec",
+      "name": "Execute Command",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1100, 40],
+      "parameters": { "command": "={{ $json.command }}" }
+    },
+    {
+      "id": "jd-finalize",
+      "name": "Finalize Success",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 40],
+      "parameters": {
+        "jsCode": "let meta;\ntry { meta = $('Check Allowlist').item.json; } catch (e) {}\nif (!meta || meta.ok !== true) { meta = $('Validate & Sanitize').item.json; }\nreturn [{ json: { success: true, action: meta.action, agentName: meta.agentName, output: ($json.stdout || '').toString() } }];"
+      }
+    },
+    {
+      "id": "jd-respond-ok",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1540, 40],
+      "parameters": { "respondWith": "json", "responseBody": "={{ $json }}", "options": {} }
+    },
+    {
+      "id": "jd-respond-err",
+      "name": "Respond Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [660, 220],
+      "parameters": { "respondWith": "json", "responseBody": "={{ { success: false, error: $json.error } }}", "options": { "responseCode": "={{ $json.statusCode || 400 }}" } }
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[ { "node": "Validate & Sanitize", "type": "main", "index": 0 } ]] },
+    "Validate & Sanitize": { "main": [[ { "node": "Valid?", "type": "main", "index": 0 } ]] },
+    "Valid?": { "main": [ [ { "node": "Needs Allowlist?", "type": "main", "index": 0 } ], [ { "node": "Respond Error", "type": "main", "index": 0 } ] ] },
+    "Needs Allowlist?": { "main": [ [ { "node": "Fetch Allowlist", "type": "main", "index": 0 } ], [ { "node": "Execute Command", "type": "main", "index": 0 } ] ] },
+    "Fetch Allowlist": { "main": [[ { "node": "Check Allowlist", "type": "main", "index": 0 } ]] },
+    "Check Allowlist": { "main": [[ { "node": "Allowlist OK?", "type": "main", "index": 0 } ]] },
+    "Allowlist OK?": { "main": [ [ { "node": "Execute Command", "type": "main", "index": 0 } ], [ { "node": "Respond Error", "type": "main", "index": 0 } ] ] },
+    "Execute Command": { "main": [[ { "node": "Finalize Success", "type": "main", "index": 0 } ]] },
+    "Finalize Success": { "main": [[ { "node": "Respond Success", "type": "main", "index": 0 } ]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

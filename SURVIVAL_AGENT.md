@@ -85,15 +85,48 @@ requirement.
      message is each agent's own job, not this workflow's.
    - `GET /jarvis-agents/conversations?agent_name=&limit=` - recent feed,
      what the Flutter Network screen (phase 3) subscribes to.
+   - `GET /jarvis-agents/balance?limit=` - recent `balance_log` rows,
+     newest first (the Network screen's stat tiles + P&L sparkline).
+   - `GET /jarvis-agents/strategies` - `strategies` ranked by
+     `rank`/`success_rate` (the Network screen's leaderboard).
    - Deploying new agent code goes through "Jarvis Deploy" - see above.
    Registered so far: `Jarvis` (chat/coding/planning) and `Survival`
    (revenue/research/experiments).
-3. **Flutter Network screen** - agent status cards, live conversation
-   feed, balance/runway, strategy leaderboard, P&L chart, message
-   injection, realtime Supabase subscription, filter by agent.
-4. **Telegram critical alerts** - runway < 14 days, first dollar earned,
-   break-even, agent-creation approval requests, unrecoverable errors.
-   Silent otherwise.
+3. **Flutter Network screen** (`NetworkScreen`, done) - agent status
+   cards (tap to filter), conversation feed, balance/runway/revenue-costs
+   stat tiles, P&L sparkline, strategy leaderboard, and a text/mic bar to
+   inject a message into the network as `'Paulo'`. Reached the same way
+   as Plan/Build - a voice/text intent ("agent network", "show me the
+   agents", ...), never a manual button. Polls every 6s rather than a
+   Supabase realtime subscription - this app never talks to Supabase
+   directly from the client anywhere (RLS locks every table to the
+   service-role key n8n uses server-side), so polling through the same
+   webhook pattern every other screen uses is the closest fit. Balance
+   and strategies currently show "no data yet" - both tables are empty
+   until Phase 5's process starts recording snapshots/ranking
+   strategies, not because the endpoints are missing.
+4. **Telegram critical alerts** (n8n workflow "Jarvis Survival Alerts",
+   live) - two paths, both delivering through the existing "Telegram
+   account" credential to Paulo's chat:
+   - `POST /jarvis-agents/notify` `{type, priority, message}` - logs into
+     `notifications` always; sends Telegram and marks `delivered` only
+     when `priority` is `high`/`urgent` or `type` is one of
+     `runway_warning`/`first_dollar`/`break_even`/`agent_approval`/
+     `error`. Anything else stays silent, logged only - this is the one
+     gate every alert source calls through, Phase 5's process included
+     once it exists. Live-tested both branches: an `urgent` alert
+     produced a real Telegram `message_id`, a `low`-priority one
+     returned `delivered:false` with no send.
+   - A 30-minute schedule check reads the latest `balance_log` row and
+     raises `runway_warning` itself (through that same insert -> Telegram
+     -> mark-delivered shape) if `runway_days < 14` and nothing already
+     alerted in the last 24h - the one condition simple enough to detect
+     from a single row, so it doesn't need Phase 5 to exist first.
+     `first_dollar`, `break_even`, and `agent_approval` are one-time or
+     stateful conditions best detected by whatever process first observes
+     them (mainly Phase 5, which will already be computing cumulative
+     revenue/costs each cycle) - they call the `POST /jarvis-agents/notify`
+     gate above rather than n8n re-deriving that history on a timer.
 5. **VPS Python survival-agent process** (PM2, Kamatera Frankfurt) -
    deployed via "Jarvis Deploy" (see above), no SSH needed. Balance
    checker, research engine, experiment runner (proposes only - see

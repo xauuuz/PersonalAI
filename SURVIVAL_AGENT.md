@@ -131,7 +131,121 @@ requirement.
    deployed via "Jarvis Deploy" (see above), no SSH needed. Balance
    checker, research engine, experiment runner (proposes only - see
    above), learning layer, kill switch (balance hits zero -> clean
-   shutdown).
+   shutdown). Live and running as of this writing -
+   `survival-agent/phase-5-python-process` has the full code, still
+   pending review/merge.
+
+## Post-ship audit (2026-07-26)
+
+A full-project audit (infrastructure, Supabase, n8n, the Flutter app,
+security) turned up several real issues in already-live infrastructure.
+Fixed and live-verified, independent of any pending PR:
+
+- **`GET /jarvis-merge-pr` had zero authentication** - anyone who found
+  the URL (which was itself sent as a clickable link in the "tap to
+  merge" Telegram message) could merge any PR by guessing its number,
+  completely bypassing the "one human checkpoint" principle this whole
+  project is built around. Fixed the same way `deploy_server.py` gates
+  `/deploy`: a shared-secret token, generated once and embedded in the
+  "Jarvis Self-Update" workflow's own nodes (same pattern as every other
+  Supabase/API credential already hardcoded into node params in this
+  project). One deviation from a strict header-only check: a tapped
+  Telegram link can't set custom headers, so the check accepts the token
+  via `X-Merge-Token` header *or* a `?token=` query param (the Telegram
+  link now carries it that way) - either satisfies "no auth = no merge."
+  Live-verified: no token -> 401, wrong token -> 401, correct token (via
+  both header and query) -> reaches the real merge logic.
+- **Capability routing silently ignored the message body whenever a
+  topic was set** - a JS operator-precedence bug in "Jarvis Agent
+  Protocol"'s `Route By Capability` node (`+` binds tighter than `||`,
+  so `topic || (' ' + message)` meant a truthy topic short-circuited the
+  whole expression). Live since Phase 2, only masked in earlier testing
+  because the test topic happened to match the capability keyword
+  itself. Fixed and live-verified with a message whose only matching
+  keyword was in the body, not the topic.
+- **5 Postgres RPC functions had a mutable `search_path`**
+  (`match_memories`, `match_memory_facts`, `match_memory_projects`,
+  `match_memory_people`, `match_knowledge_base`) - Supabase's own linter
+  flags this as a privilege-escalation vector class. Pinned to
+  `search_path = public` rather than the stricter `''`, since every one
+  of these functions uses unqualified table/operator references
+  (`from memories`, the pgvector `<=>` operator) that `''` would have
+  broken outright - verified live afterward that `match_memories` still
+  returns rows.
+- **`experiments.strategy_id` had no covering index** - added.
+- **`deploy_allowlist.json` was still empty** - `survival_agent.py`
+  added on its own small PR (`fix/deploy-allowlist-survival-agent`),
+  not merged directly - this file's whole point is that only a
+  human-reviewed PR touches it.
+- **The main survival loop had no backoff on repeated failures** - see
+  the phase-5 PR, which is where that fix lives (it's phase-5's own
+  code).
+- **Every n8n webhook in the instance (45+, one per operation across
+  every workflow) is unauthenticated** - `jarvis-merge-pr` above was the
+  single worst instance, but it's a systemic pattern, not an isolated
+  bug. Deliberately *not* patched here - see "Phase 7: webhook auth"
+  below for the plan.
+
+Also found, not yet acted on: all app<->n8n traffic is plaintext HTTP
+(zero HTTPS anywhere - 13 hardcoded `http://63.250.60.211:5678`
+references in the Flutter app); the research engine has no
+quality/relevance filter on what it proposes (already demonstrated in
+production - it proposed an experiment based on a marketing blog's
+clickbait title, verbatim); the `notifications_delivered_idx` index has
+never been used (informational, fine at current volume); the `vector`
+extension lives in `public` rather than its own schema (Supabase
+best-practice nit, needs a migration).
+
+## Phase 7: webhook authentication (planned, not built)
+
+Every one of this project's 45+ n8n webhooks - registration, message
+injection, notify, research, deploy, self-update/merge, API registry
+mutation, all of it - currently has no auth. `jarvis-merge-pr` was bad
+enough to fix immediately (see above); the rest is a bigger, structural
+job that deserves its own design pass rather than a rushed blanket
+patch, for one specific reason: **the right auth mechanism differs by
+who's calling.**
+
+**Three caller tiers, three different threat models:**
+
+1. **Server-to-server** (survival_agent.py -> n8n, n8n -> n8n via
+   `executeWorkflow`, deploy_server.py -> n8n). A real shared secret
+   *can* stay confidential here - it lives in an env var on the VPS or
+   hardcoded in a node param the same way every other credential in
+   this project already is. This tier gets a real secret check, same
+   shape as the `jarvis-merge-pr` fix above.
+2. **App-to-backend** (the Flutter app calling `/jarvis-chat`,
+   `/jarvis-agents/*`, `/apis`, ...). A secret baked into a shipped APK
+   is not actually secret - anyone with a moderately capable decompiler
+   gets it out. Pretending otherwise with a hardcoded app-side token
+   would be security theater. This tier needs a different answer:
+   either accept that these stay effectively open (many are read-only
+   anyway - `list`, `conversations`, `balance`, `strategies`, `health`)
+   and focus hardening on the ones that mutate state, or move to
+   something that isn't a static embedded secret (a per-install token
+   issued at first run and tied to a Supabase-backed session, closer to
+   how the app already handles credentials elsewhere).
+3. **Human-facing capability links** (Telegram's "tap to merge", and
+   any future "tap to approve" pattern). Not a login - a bearer-style
+   token embedded in the URL itself, scoped to one action, as narrow as
+   reasonably possible. `jarvis-merge-pr`'s fix is the template for this
+   tier already.
+
+**Proposed mechanism**: one shared sub-workflow, "Jarvis Webhook Auth"
+(same `executeWorkflow` pattern "Jarvis Personality" already
+establishes in this codebase), that every write/mutate endpoint calls
+right after its trigger - takes headers + query, returns
+`{authorized: bool}`, branches the same way the `jarvis-merge-pr` fix
+does inline today. One place to change the secret or the check logic,
+not 45 copies of the same code node pasted into every workflow.
+
+**Rollout order** (highest-risk first, matching this audit's severity
+ordering): `/jarvis-deploy` and anything write-capable in "Jarvis Agent
+Protocol" and "Jarvis Survival Alerts" first (money/infra-adjacent,
+server-to-server tier - straightforward), then "API Registry"'s mutation
+endpoints, then reassess the app-to-backend tier as its own decision
+once the first two are done - that's the one with no clean answer yet
+and shouldn't block fixing the parts that do.
 
 ## Constraints
 

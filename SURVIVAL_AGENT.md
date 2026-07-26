@@ -234,6 +234,22 @@ Fixed and live-verified:
 - **The main survival loop had no backoff on repeated failures** -
   fixed (5min -> 10min -> 20min -> 30min, capped, resets on the next
   successful cycle) - see the Phase 5 entry above.
+- **The kill switch's `pm2 stop` call couldn't find the process it was
+  supposed to stop.** Found the moment the backoff fix needed a real
+  restart: `handle_death()` calls `pm2 stop {AGENT_NAME}`, which
+  defaults to (and, via the `agents` table, actually is) `"Survival"` -
+  but the VPS's actual bootstrap had named the PM2 process
+  `jarvis-survival` instead of following `survival_agent/README.md`'s
+  documented `--name Survival` exactly. Had this gone unnoticed, a
+  balance hitting zero would never have actually stopped: `pm2 stop
+  Survival` fails silently (wrapped in try/except), `sys.exit(0)`
+  triggers PM2's default auto-restart, and the process lands right back
+  in `handle_death()` next cycle - an infinite restart-and-alert loop
+  instead of the clean one-time shutdown it's supposed to be. Fixed on
+  the VPS: `pm2 delete jarvis-survival`, restarted under the correct
+  `--name Survival` (also picking up the backoff fix in the same
+  restart), `pm2 save`d. Verified via `pm2 list` (process id 4, name
+  `Survival`, `0` restarts, online) and a fresh Supabase heartbeat.
 - **Every n8n webhook in the instance (45+, one per operation across
   every workflow) is unauthenticated** - `jarvis-merge-pr` above was the
   single worst instance, but it's a systemic pattern, not an isolated

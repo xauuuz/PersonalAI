@@ -89,6 +89,10 @@ requirement.
      newest first (the Network screen's stat tiles + P&L sparkline).
    - `GET /jarvis-agents/strategies` - `strategies` ranked by
      `rank`/`success_rate` (the Network screen's leaderboard).
+   - `POST /jarvis-agents/research { query, max_results? }` - Tavily web
+     search via n8n's own existing Tavily credential -> `{ answer,
+     results[] }`. Built for Phase 5's research engine specifically, so
+     that process never needs its own copy of the Tavily key.
    - Deploying new agent code goes through "Jarvis Deploy" - see above.
    Registered so far: `Jarvis` (chat/coding/planning) and `Survival`
    (revenue/research/experiments).
@@ -127,11 +131,56 @@ requirement.
      them (mainly Phase 5, which will already be computing cumulative
      revenue/costs each cycle) - they call the `POST /jarvis-agents/notify`
      gate above rather than n8n re-deriving that history on a timer.
-5. **VPS Python survival-agent process** (PM2, Kamatera Frankfurt) -
-   deployed via "Jarvis Deploy" (see above), no SSH needed. Balance
-   checker, research engine, experiment runner (proposes only - see
-   above), learning layer, kill switch (balance hits zero -> clean
-   shutdown).
+5. **VPS Python survival-agent process** (`survival_agent/survival_agent.py`,
+   PM2, done) - the 24/7 loop, bootstrapped by hand the same one-time way
+   as `deploy_server.py` (see `survival_agent/README.md`; not through
+   "Jarvis Deploy" - that's for restarting/redeploying code already on the
+   allowlist, and this is the initial bootstrap). Stdlib-only, same
+   command-injection-proof reasoning as `deploy_server.py`.
+   - **Balance checker** - reads the latest `balance_log` row, classifies
+     healthy (runway >= 30d or no cost history yet) / tight (14-30d) /
+     critical (< 14d) / dead (balance <= 0). Seeds `balance_log` with a
+     $20 starting balance the first time it runs against an empty table -
+     live-tested, this actually happened during development (see below).
+   - **Research engine** - calls the new `POST /jarvis-agents/research`
+     endpoint on "Jarvis Agent Protocol" (Tavily search, reusing its
+     existing credential - this process never holds a search API key of
+     its own).
+   - **Experiment runner** - proposes experiments at `min($5, 10% of
+     balance)`, capped at 3 simultaneous (approved/running/proposed
+     combined); nothing moves past `status='proposed'` without a human
+     changing that status in Supabase - this process only ever proposes,
+     it does not approve itself. Kills anything running for >= 72h with
+     non-positive ROI. **What it deliberately does NOT do**: actually
+     carry out a specific real-world revenue action (post a gig, publish
+     content, run an ad) - `execute_strategy()` is an intentional no-op
+     stub that logs rather than fabricates a result. Which concrete
+     method to execute is a decision this codebase hasn't made yet; a
+     real executor is future work once Paulo approves a specific one.
+     Until then, every experiment's revenue stays 0 and gets killed at
+     72h for negative ROI, which is the honest (if unglamorous) behavior
+     given nothing is executing them yet.
+   - **Learning layer** - recomputes every strategy's `success_rate`/`rank`
+     from scratch each pass, from its own terminal (completed/killed)
+     experiments; writes a summary row to `knowledge_base`.
+   - **Talks to Jarvis** - posts to `agent_conversations` directly (same
+     trust tier as n8n, not the Flutter client) on startup, experiment
+     lifecycle events, and an hourly heartbeat; also PATCHes its own
+     `agents` row (status mapped to the Flutter Network screen's color
+     heuristic - idle/working/error - so its dot reflects real health).
+   - **Notifies** - calls `POST /jarvis-agents/notify` for critical
+     runway/error conditions, same gate as Phase 4.
+   - **Kill switch** - balance <= 0 sends an urgent alert, marks itself
+     inactive, calls `pm2 stop` on itself (so PM2 doesn't immediately
+     restart it into the same dead state and re-alert in a loop), then
+     exits - a human has to look before it runs again.
+   - Live-tested end to end before shipping: registration, balance
+     seeding, the full propose -> approve -> promote -> 72h-kill ->
+     learning-pass lifecycle (with a strategy name containing spaces,
+     which caught a real query-string-encoding bug - fixed), `notify()`,
+     and `research()` all confirmed against the real Supabase project and
+     n8n instance, then every test row cleaned up except the genuine $20
+     seed and the real `Survival` agent registration.
 
 ## Constraints
 

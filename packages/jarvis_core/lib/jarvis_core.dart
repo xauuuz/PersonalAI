@@ -41,6 +41,7 @@ export 'state/jarvis_controller.dart';
 
 export 'theme/hud_theme.dart';
 
+export 'screens/agent_chat_screen.dart';
 export 'screens/agent_dashboard_screen.dart';
 export 'screens/api_manager_screen.dart';
 export 'screens/briefing_screen.dart';

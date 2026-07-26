@@ -69,6 +69,26 @@ add an entry here in the same pass.**
   Phase 5 starts recording data, so those sections show "no data yet"
   rather than an error until then.
 
+- **New Agent Chat screen - Survival Agent phase 6.** Fifth `AppSurface`,
+  reached the same voice/text-only way as every other surface ("agent
+  chat", "what are the agents saying", ...) via new
+  `ScreenIntentService.looksLikeAgentChatRequest` - phrased to stay
+  distinct from the existing network keywords (both mention "agent" but
+  the phrase sets don't overlap). Unlike Network's conversation feed
+  (one panel among several, refreshed every 6s), `AgentChatScreen` is
+  just the raw `agent_conversations` feed - polls every 3s, auto-scrolls
+  to the latest message, and is meant to be left open and watched. Color
+  coded per agent (`colorForAgent`: Jarvis blue, Survival green, any
+  other registered agent gets a deterministic pick from the rest of the
+  palette keyed by name, not list index, so it doesn't shift color as
+  other agents register/unregister) with a horizontal filter bar (All +
+  one chip per currently-registered agent, built from `listAgents()` so
+  new agents get a filter automatically). Read-only except for the same
+  text/mic input bar pattern as every other screen, which posts as
+  `'Paulo'`. Reuses `SurvivalAgentService`/`AgentConversationEntry`/
+  `SurvivalAgent` from phase 3 rather than duplicating a second client
+  for the same endpoints.
+
 ### Fixed
 
 - **"Core Jarvis" was silently skipping the Jarvis Personality voice for

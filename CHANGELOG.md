@@ -61,13 +61,13 @@ add an entry here in the same pass.**
   through the same webhook pattern every other screen already uses is the
   closest fit, not a new architecture. New models: `SurvivalAgent` (named
   to avoid colliding with the existing n8n-workflow `AgentWorkflow`),
-  `AgentConversationEntry`, `BalanceSnapshot`, `Strategy`. Balance and
-  strategy leaderboard sections degrade to an explicit "not wired up yet"
-  message rather than erroring - `/jarvis-agents/balance` and
-  `/jarvis-agents/strategies` are new reads `SurvivalAgentService` calls
-  that don't exist on "Jarvis Agent Protocol" yet (Phase 2 only shipped
-  list/message/conversations); adding them needs n8n access this pass
-  didn't have.
+  `AgentConversationEntry`, `BalanceSnapshot`, `Strategy`. Two new reads
+  on "Jarvis Agent Protocol" back the balance/strategy sections -
+  `/jarvis-agents/balance` (recent `balance_log` rows) and
+  `/jarvis-agents/strategies` (ranked `strategies`), same shape as the
+  existing `Fetch Conversations` node; both tables are still empty until
+  Phase 5 starts recording data, so those sections show "no data yet"
+  rather than an error until then.
 
 ### Fixed
 

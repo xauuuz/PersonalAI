@@ -69,13 +69,9 @@ class SurvivalAgentService {
   }
 
   /// Recent `balance_log` rows, newest first - the runway strip and the
-  /// P&L sparkline both read from this.
-  ///
-  /// NOTE: `/jarvis-agents/balance` is not live on "Jarvis Agent Protocol"
-  /// yet - only `list`/`message`/`conversations` shipped in Phase 2. This
-  /// throws a clear [SurvivalAgentException] until that read endpoint is
-  /// added (needs n8n access to wire up); the Network screen treats that
-  /// as "no data yet" rather than crashing.
+  /// P&L sparkline both read from this. An empty list (not an error) just
+  /// means no snapshot has been recorded yet - the Network screen shows
+  /// that as "no data" rather than surfacing it as a failure.
   Future<List<BalanceSnapshot>> balanceHistory({int limit = 30}) async {
     final uri = Uri.parse('$_base/balance').replace(queryParameters: {'limit': '$limit'});
     final res = await _client.get(uri).timeout(const Duration(seconds: 15));
@@ -87,10 +83,8 @@ class SurvivalAgentService {
     return rows.map((r) => BalanceSnapshot.fromJson(r as Map<String, dynamic>)).toList();
   }
 
-  /// Ranked `strategies` rows for the leaderboard.
-  ///
-  /// Same caveat as [balanceHistory]: `/jarvis-agents/strategies` isn't
-  /// live yet either.
+  /// Ranked `strategies` rows for the leaderboard. Same "empty just means
+  /// nothing ranked yet" behavior as [balanceHistory].
   Future<List<Strategy>> strategies() async {
     final res = await _client.get(Uri.parse('$_base/strategies')).timeout(const Duration(seconds: 15));
     if (res.statusCode < 200 || res.statusCode >= 300) {

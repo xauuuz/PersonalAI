@@ -85,6 +85,10 @@ requirement.
      message is each agent's own job, not this workflow's.
    - `GET /jarvis-agents/conversations?agent_name=&limit=` - recent feed,
      what the Flutter Network screen (phase 3) subscribes to.
+   - `GET /jarvis-agents/balance?limit=` - recent `balance_log` rows,
+     newest first (the Network screen's stat tiles + P&L sparkline).
+   - `GET /jarvis-agents/strategies` - `strategies` ranked by
+     `rank`/`success_rate` (the Network screen's leaderboard).
    - Deploying new agent code goes through "Jarvis Deploy" - see above.
    Registered so far: `Jarvis` (chat/coding/planning) and `Survival`
    (revenue/research/experiments).
@@ -97,15 +101,10 @@ requirement.
    Supabase realtime subscription - this app never talks to Supabase
    directly from the client anywhere (RLS locks every table to the
    service-role key n8n uses server-side), so polling through the same
-   webhook pattern every other screen uses is the closest fit.
-   **Two gaps, both needing n8n access this pass didn't have:**
-   `/jarvis-agents/balance` and `/jarvis-agents/strategies` aren't live
-   on "Jarvis Agent Protocol" yet (Phase 2 only shipped
-   list/message/conversations) - `SurvivalAgentService` already calls
-   them, and the screen degrades to a "not wired up yet" message instead
-   of erroring until they exist. Adding them is two small read nodes,
-   same shape as `Fetch Conversations` - whoever has n8n access next can
-   wire them in a few minutes.
+   webhook pattern every other screen uses is the closest fit. Balance
+   and strategies currently show "no data yet" - both tables are empty
+   until Phase 5's process starts recording snapshots/ranking
+   strategies, not because the endpoints are missing.
 4. **Telegram critical alerts** - runway < 14 days, first dollar earned,
    break-even, agent-creation approval requests, unrecoverable errors.
    Silent otherwise.

@@ -40,6 +40,14 @@ Environment variables:
                           much slower than the main loop, so this
                           doesn't hammer the search API or spam Paulo
                           with proposals)
+  MAX_BACKOFF_SECONDS     optional, default 1800 (30 min) - cap on the
+                          exponential backoff after repeated cycle
+                          failures (LOOP_INTERVAL_SECONDS * 2^failures,
+                          capped here). Resets to the normal interval on
+                          the next successful cycle. Without this, a
+                          sustained Supabase/n8n outage would retry (and
+                          re-notify, if notify() itself still works)
+                          every LOOP_INTERVAL_SECONDS forever.
 """
 
 import json
@@ -60,6 +68,7 @@ AGENT_NAME = os.environ.get("AGENT_NAME", "Survival")
 LOOP_INTERVAL_SECONDS = int(os.environ.get("LOOP_INTERVAL_SECONDS", "300"))
 RESEARCH_INTERVAL_SECONDS = int(os.environ.get("RESEARCH_INTERVAL_SECONDS", "3600"))
 STATUS_POST_INTERVAL_SECONDS = int(os.environ.get("STATUS_POST_INTERVAL_SECONDS", "3600"))
+MAX_BACKOFF_SECONDS = int(os.environ.get("MAX_BACKOFF_SECONDS", "1800"))
 
 STARTING_BALANCE = 20.0
 MAX_EXPERIMENT_PCT_OF_BALANCE = 0.10
@@ -482,18 +491,23 @@ def main():
 
     last_research_at = 0.0
     last_status_post_at = 0.0
+    consecutive_failures = 0
 
     while True:
         try:
             last_research_at, last_status_post_at = cycle(last_research_at, last_status_post_at)
+            consecutive_failures = 0
+            sleep_seconds = LOOP_INTERVAL_SECONDS
         except SystemExit:
             raise
         except Exception as e:
-            log(f"Unhandled exception in survival loop: {e}")
+            consecutive_failures += 1
+            sleep_seconds = min(LOOP_INTERVAL_SECONDS * (2 ** consecutive_failures), MAX_BACKOFF_SECONDS)
+            log(f"Unhandled exception in survival loop (failure #{consecutive_failures}, backing off to {sleep_seconds}s): {e}")
             traceback.print_exc()
-            notify("error", "urgent", f"Survival Agent unhandled exception: {e}")
-            log_action("unhandled_exception", {"error": str(e)})
-        time.sleep(LOOP_INTERVAL_SECONDS)
+            notify("error", "urgent", f"Survival Agent unhandled exception (failure #{consecutive_failures}, backing off to {sleep_seconds}s): {e}")
+            log_action("unhandled_exception", {"error": str(e), "consecutive_failures": consecutive_failures, "backoff_seconds": sleep_seconds})
+        time.sleep(sleep_seconds)
 
 
 if __name__ == "__main__":

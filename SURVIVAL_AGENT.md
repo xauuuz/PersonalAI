@@ -174,6 +174,13 @@ requirement.
      inactive, calls `pm2 stop` on itself (so PM2 doesn't immediately
      restart it into the same dead state and re-alert in a loop), then
      exits - a human has to look before it runs again.
+   - **Backoff on repeated failures** - a full-project audit (below) found
+     the main loop retried a failed cycle every `LOOP_INTERVAL_SECONDS`
+     (5 min) forever, no matter how long an outage lasted, and would
+     re-notify every time `notify()` itself still worked. Fixed:
+     consecutive failures now back off exponentially (`5min -> 10min ->
+     20min -> 30min`, capped at `MAX_BACKOFF_SECONDS`), resetting to the
+     normal interval on the next successful cycle.
    - Live-tested end to end before shipping: registration, balance
      seeding, the full propose -> approve -> promote -> 72h-kill ->
      learning-pass lifecycle (with a strategy name containing spaces,
@@ -181,6 +188,48 @@ requirement.
      and `research()` all confirmed against the real Supabase project and
      n8n instance, then every test row cleaned up except the genuine $20
      seed and the real `Survival` agent registration.
+
+## Post-ship audit (2026-07-26)
+
+A full-project audit turned up several real issues, now fixed:
+
+- **`GET /jarvis-merge-pr` had zero authentication** - anyone who found
+  the URL (which was itself sent as a clickable link in the "tap to
+  merge" Telegram message) could merge any PR by guessing its number,
+  completely bypassing the "one human checkpoint" principle this whole
+  project is built around. Fixed the same way `deploy_server.py` gates
+  `/deploy`: a shared-secret token, generated once and embedded in the
+  "Jarvis Self-Update" workflow's own nodes (same pattern as every other
+  Supabase/API credential already hardcoded into node params in this
+  project). One deviation from a strict header-only check: a tapped
+  Telegram link can't set custom headers, so the check accepts the token
+  via `X-Merge-Token` header *or* a `?token=` query param (the Telegram
+  link now carries it that way) - either satisfies "no auth = no merge."
+  Live-verified: no token -> 401, wrong token -> 401, correct token (via
+  both header and query) -> reaches the real merge logic.
+- **Capability routing silently ignored the message body whenever a
+  topic was set** - a JS operator-precedence bug in "Jarvis Agent
+  Protocol"'s `Route By Capability` node (`+` binds tighter than `||`,
+  so `topic || (' ' + message)` meant a truthy topic short-circuited the
+  whole expression). Live since Phase 2, only masked in earlier testing
+  because the test topic happened to match the capability keyword
+  itself. Fixed and live-verified with a message whose only matching
+  keyword was in the body, not the topic.
+- **5 Postgres RPC functions had a mutable `search_path`**
+  (`match_memories`, `match_memory_facts`, `match_memory_projects`,
+  `match_memory_people`, `match_knowledge_base`) - Supabase's own linter
+  flags this as a privilege-escalation vector class. Pinned to
+  `search_path = public` rather than the stricter `''`, since every one
+  of these functions uses unqualified table/operator references
+  (`from memories`, the pgvector `<=>` operator) that `''` would have
+  broken outright - verified live afterward that `match_memories` still
+  returns rows.
+- **`experiments.strategy_id` had no covering index** - added.
+- **`deploy_allowlist.json` was still empty** - added
+  `survival_agent/survival_agent.py` so automated recovery (`restart`/
+  `stop` already worked; `start` didn't) works if the PM2 entry is ever
+  fully removed. Opened as its own small PR rather than merged directly -
+  this file's whole point is that only a human-reviewed PR touches it.
 
 ## Constraints
 

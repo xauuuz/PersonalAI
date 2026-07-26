@@ -43,6 +43,32 @@ add an entry here in the same pass.**
   swipe gesture, no buttons. `JarvisController.currentSurface` always
   starts on `AppSurface.command` and nothing here is persisted, per spec.
 
+- **New Network screen - Survival Agent phase 3.** Fourth `AppSurface`,
+  reached the same way as Plan/Build: voice/text intent only ("agent
+  network", "show me the agents", "survival agent", ...) via new
+  `ScreenIntentService.looksLikeNetworkRequest`, deliberately never a bare
+  "network" substring since that word already belongs to
+  `NetworkIntentService`'s LAN-device commands. New `NetworkScreen` shows
+  balance/runway/revenue-costs stat tiles, a P&L sparkline from
+  `balance_log` history, agent status cards (tap to filter the feed below
+  by that agent), a strategy leaderboard, and the inter-agent conversation
+  feed - plus a text/mic input bar to inject a message into the network as
+  `'Paulo'`. New `SurvivalAgentService` talks to the "Jarvis Agent
+  Protocol" n8n workflow's `/jarvis-agents/*` endpoints; polls every 6s
+  rather than a Supabase realtime subscription, since this app never talks
+  to Supabase directly from the client anywhere (every table is
+  RLS-locked to the service-role key n8n uses server-side) - polling
+  through the same webhook pattern every other screen already uses is the
+  closest fit, not a new architecture. New models: `SurvivalAgent` (named
+  to avoid colliding with the existing n8n-workflow `AgentWorkflow`),
+  `AgentConversationEntry`, `BalanceSnapshot`, `Strategy`. Two new reads
+  on "Jarvis Agent Protocol" back the balance/strategy sections -
+  `/jarvis-agents/balance` (recent `balance_log` rows) and
+  `/jarvis-agents/strategies` (ranked `strategies`), same shape as the
+  existing `Fetch Conversations` node; both tables are still empty until
+  Phase 5 starts recording data, so those sections show "no data yet"
+  rather than an error until then.
+
 ### Fixed
 
 - **"Core Jarvis" was silently skipping the Jarvis Personality voice for

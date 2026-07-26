@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/app_surface.dart';
 import '../screens/build_screen.dart';
 import '../screens/home_screen.dart';
+import '../screens/network_screen.dart';
 import '../screens/plan_screen.dart';
 
 /// There is no nav bar and no swipe gesture between Command/Plan/Build -
@@ -36,6 +37,7 @@ class AppSurfaceShell extends StatelessWidget {
           AppSurface.command => const HomeScreen(),
           AppSurface.plan => const PlanScreen(),
           AppSurface.build => const BuildScreen(),
+          AppSurface.network => const NetworkScreen(),
         },
       ),
     );

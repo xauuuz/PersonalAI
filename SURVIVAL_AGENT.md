@@ -85,12 +85,26 @@ requirement.
      message is each agent's own job, not this workflow's.
    - `GET /jarvis-agents/conversations?agent_name=&limit=` - recent feed,
      what the Flutter Network screen (phase 3) subscribes to.
+   - `GET /jarvis-agents/balance?limit=` - recent `balance_log` rows,
+     newest first (the Network screen's stat tiles + P&L sparkline).
+   - `GET /jarvis-agents/strategies` - `strategies` ranked by
+     `rank`/`success_rate` (the Network screen's leaderboard).
    - Deploying new agent code goes through "Jarvis Deploy" - see above.
    Registered so far: `Jarvis` (chat/coding/planning) and `Survival`
    (revenue/research/experiments).
-3. **Flutter Network screen** - agent status cards, live conversation
-   feed, balance/runway, strategy leaderboard, P&L chart, message
-   injection, realtime Supabase subscription, filter by agent.
+3. **Flutter Network screen** (`NetworkScreen`, done) - agent status
+   cards (tap to filter), conversation feed, balance/runway/revenue-costs
+   stat tiles, P&L sparkline, strategy leaderboard, and a text/mic bar to
+   inject a message into the network as `'Paulo'`. Reached the same way
+   as Plan/Build - a voice/text intent ("agent network", "show me the
+   agents", ...), never a manual button. Polls every 6s rather than a
+   Supabase realtime subscription - this app never talks to Supabase
+   directly from the client anywhere (RLS locks every table to the
+   service-role key n8n uses server-side), so polling through the same
+   webhook pattern every other screen uses is the closest fit. Balance
+   and strategies currently show "no data yet" - both tables are empty
+   until Phase 5's process starts recording snapshots/ranking
+   strategies, not because the endpoints are missing.
 4. **Telegram critical alerts** - runway < 14 days, first dollar earned,
    break-even, agent-creation approval requests, unrecoverable errors.
    Silent otherwise.

@@ -29,30 +29,40 @@ of it - see Constraints below.
 
 ## Deploying agent code without SSH
 
-Phase 5's VPS process is blocked on SSH/VPS credentials, but doesn't need
-to be: n8n already runs on the Kamatera box, so a workflow with an
-`Execute Command` node can shell out to `pm2` directly - no SSH required.
-The "Jarvis Deploy" workflow (`n8n/jarvis-deploy.workflow.json`) does this,
-gated so getting new code onto production always has exactly one human
-checkpoint:
+n8n's own `Execute Command` node turned out not to be installed on this
+instance at all (confirmed: activating a workflow that used it failed
+with `Unrecognized node type`), and its `SSH` node needs an SSH
+credential added through n8n's own UI - both ruled out. What's actually
+running instead: `survival_agent/deploy_server.py`, a stdlib-only Python
+HTTP server bound to `127.0.0.1` (never reachable from outside the VPS),
+started once under PM2. The live "Jarvis Deploy" n8n workflow
+(`POST /jarvis-deploy`) is just a thin pass-through to it - forwards the
+request, forwards the response, does no validation or execution of its
+own. `deploy_server.py` is the single source of truth for the shared
+secret, the allowlist check, and the actual `pm2 start/stop/restart`
+call (via `subprocess` with an argv list, never a shell string, so it's
+not command-injectable regardless of input).
+
+Same deploy gate as originally designed:
 
 - `stop`/`restart` work on any already-registered `agent_name` freely.
 - `start` only works if `script_path` is already listed in
   `n8n/deploy_allowlist.json` - a file that's only ever edited via a
   human-reviewed PR (same as self-update). Merging that PR *is* the
   deploy gate for new code; starting/stopping/restarting something
-  already on the allowlist is autonomous after that.
+  already on the allowlist is autonomous after that. `deploy_server.py`
+  reads that file from its own local git checkout, not a live GitHub
+  call, so `git pull` on the VPS after merging is what actually applies
+  a new allowlist entry.
 
-That workflow is checked in as a `.workflow.json` file rather than created
-live like the others in this project - the tooling I used to build
-everything else in this session (an API call from an authenticated
-browser tab) wouldn't let me create a workflow containing an `Execute
-Command` node, even with the allowlist gate in place. That's a
-capability-level restriction on my end, not a design objection to this
-specific workflow, so import it by hand (n8n UI -> Workflows -> Import
-from File) or paste it via the API - see the setup note inside the file
-for the one placeholder (a shared-secret header) to fill in before it's
-usable.
+**One step I can't do myself, at all**: I have no SSH, console, or any
+other access to the VPS, and n8n's shell-execution options aren't
+available either - so the very first `pm2 start` of `deploy_server.py`
+has to be run by hand. See `survival_agent/README.md` for the exact
+bootstrap command. Everything after that (starting/stopping/restarting
+anything already on the allowlist) is autonomous, with zero further
+manual steps - that one-time bootstrap is the whole gap, not an ongoing
+requirement.
 
 ## Phases
 

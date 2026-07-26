@@ -47,6 +47,7 @@ export 'screens/briefing_screen.dart';
 export 'screens/build_screen.dart';
 export 'screens/home_screen.dart';
 export 'screens/job_matches_screen.dart';
+export 'screens/network_screen.dart';
 export 'screens/plan_screen.dart';
 
 export 'widgets/agent_detail_sheet.dart';

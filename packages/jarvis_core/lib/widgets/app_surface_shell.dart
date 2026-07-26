@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/app_surface.dart';
+import '../screens/agent_chat_screen.dart';
 import '../screens/build_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/network_screen.dart';
@@ -38,6 +39,7 @@ class AppSurfaceShell extends StatelessWidget {
           AppSurface.plan => const PlanScreen(),
           AppSurface.build => const BuildScreen(),
           AppSurface.network => const NetworkScreen(),
+          AppSurface.agentChat => const AgentChatScreen(),
         },
       ),
     );

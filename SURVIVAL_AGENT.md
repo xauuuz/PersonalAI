@@ -105,9 +105,28 @@ requirement.
    and strategies currently show "no data yet" - both tables are empty
    until Phase 5's process starts recording snapshots/ranking
    strategies, not because the endpoints are missing.
-4. **Telegram critical alerts** - runway < 14 days, first dollar earned,
-   break-even, agent-creation approval requests, unrecoverable errors.
-   Silent otherwise.
+4. **Telegram critical alerts** (n8n workflow "Jarvis Survival Alerts",
+   live) - two paths, both delivering through the existing "Telegram
+   account" credential to Paulo's chat:
+   - `POST /jarvis-agents/notify` `{type, priority, message}` - logs into
+     `notifications` always; sends Telegram and marks `delivered` only
+     when `priority` is `high`/`urgent` or `type` is one of
+     `runway_warning`/`first_dollar`/`break_even`/`agent_approval`/
+     `error`. Anything else stays silent, logged only - this is the one
+     gate every alert source calls through, Phase 5's process included
+     once it exists. Live-tested both branches: an `urgent` alert
+     produced a real Telegram `message_id`, a `low`-priority one
+     returned `delivered:false` with no send.
+   - A 30-minute schedule check reads the latest `balance_log` row and
+     raises `runway_warning` itself (through that same insert -> Telegram
+     -> mark-delivered shape) if `runway_days < 14` and nothing already
+     alerted in the last 24h - the one condition simple enough to detect
+     from a single row, so it doesn't need Phase 5 to exist first.
+     `first_dollar`, `break_even`, and `agent_approval` are one-time or
+     stateful conditions best detected by whatever process first observes
+     them (mainly Phase 5, which will already be computing cumulative
+     revenue/costs each cycle) - they call the `POST /jarvis-agents/notify`
+     gate above rather than n8n re-deriving that history on a timer.
 5. **VPS Python survival-agent process** (PM2, Kamatera Frankfurt) -
    deployed via "Jarvis Deploy" (see above), no SSH needed. Balance
    checker, research engine, experiment runner (proposes only - see

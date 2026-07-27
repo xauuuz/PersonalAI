@@ -32,6 +32,11 @@ set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 # Use Unicode for all projects.
 add_definitions(-DUNICODE -D_UNICODE)
 
+# The MSVC STL shipped with newer Visual Studio Build Tools (18.x) hard-errors
+# on <experimental/coroutine> instead of just warning - flutter_local_notifications_windows
+# still uses it. Silencing rather than patching the plugin's vendored source directly.
+add_definitions(-D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+
 # Compilation settings that should be applied to most targets.
 #
 # Be cautious about adding new options here, as plugins use this function by
